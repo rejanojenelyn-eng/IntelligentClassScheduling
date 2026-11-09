@@ -2712,14 +2712,35 @@ class CaseBasedRetriever:
     # Similarity weights per feature dimension (must sum to 1.0)
     _W = {'program': 0.40, 'yearlevel': 0.30, 'term': 0.20, 'acayear': 0.10}
 
+    # 'AY2627' -> start year 2026 (the two 2-digit halves must be consecutive years).
+    _AY_CODE_RE  = re.compile(r'^AY\s*(\d{2})(\d{2})$')
+    # '2026-2027' / 'AY 2026-2027' -> start year 2026 (end year must be start + 1).
+    _AY_RANGE_RE = re.compile(r'^(?:AY\s*)?(\d{4})\s*[-/–]\s*(\d{4})$')
+
     @staticmethod
     def _ay_to_int(ay_str: str) -> int:
-        """Parse academicyearid (e.g. 'AY2425') to a comparable integer (e.g. 2024)."""
-        try:
-            digits = ''.join(c for c in (ay_str or '') if c.isdigit())
-            return int(digits[:4]) if len(digits) >= 4 else int(digits[:2]) + 2000 if digits else 0
-        except (ValueError, TypeError):
+        """
+        Parse an academic-year id to its START calendar year:
+        'AY2627' -> 2026, 'AY2526' -> 2025, 'AY2425' -> 2024, 'AY2324' -> 2023,
+        '2026-2027' -> 2026. Returns 0 for a missing or unparseable value.
+
+        Bug fixed (thesis audit 2026-11-10): the previous version returned the first
+        four digits ('AY2627' -> 2627, 'AY2526' -> 2526), so adjacent academic years
+        were 101 apart and the academic-year proximity term of the CBR similarity was
+        always 0 unless the two AYs were identical.
+        """
+        s = str(ay_str or '').strip().upper()
+        if not s:
             return 0
+        m = CaseBasedRetriever._AY_CODE_RE.match(s)
+        if m:
+            start, end = int(m.group(1)), int(m.group(2))
+            return 2000 + start if (start + 1) % 100 == end else 0
+        m = CaseBasedRetriever._AY_RANGE_RE.match(s)
+        if m:
+            start, end = int(m.group(1)), int(m.group(2))
+            return start if end == start + 1 else 0
+        return 0
 
     def _build_case_library(self) -> list:
         """
@@ -2752,9 +2773,13 @@ class CaseBasedRetriever:
             score += w['yearlevel']
         if query['term'] == case.get('term'):
             score += w['term']
-        # Academic year proximity: each year apart reduces score by 0.10/5 = 0.02
-        diff   = abs(self._ay_to_int(query['academicyearid']) - self._ay_to_int(case.get('academicyearid', '')))
-        score += w['acayear'] * max(0.0, 1.0 - diff / 5.0)
+        # Academic-year proximity: A = 0.10 x max(0, 1 - |query_year - case_year| / 5),
+        # i.e. each year apart reduces the score by 0.02. A missing/unparseable AY on
+        # either side contributes 0 (previously two missing AYs scored the full 0.10).
+        q_year = self._ay_to_int(query.get('academicyearid'))
+        c_year = self._ay_to_int(case.get('academicyearid'))
+        if q_year and c_year:
+            score += w['acayear'] * max(0.0, 1.0 - abs(q_year - c_year) / 5.0)
         return score
 
     def retrieve_best_case_faculty(self, program: str, year_level: int,
