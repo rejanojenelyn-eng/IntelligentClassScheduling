@@ -240,5 +240,7 @@ const FCS_MY_EMP     = '{{ my_emp_num }}';
 // Shared Class Schedule export dialog → Faculty endpoints (active term, Published only).
 window.SE_EXPORT_CONFIG = { countUrl: '/faculty/schedule/export/count', exportUrl: '/faculty/schedule/export' };
 </script>
+<script src="{{ url_for('static', filename='js/multi_dropdown.js') }}"></script>
+<script src="{{ url_for('static', filename='js/select_all.js') }}"></script>
 <script src="{{ url_for('static', filename='js/schedule_export_modal.js') }}"></script>
 {% endblock %}

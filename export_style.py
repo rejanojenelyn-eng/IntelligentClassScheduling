@@ -18,6 +18,16 @@ import os
 
 FONT = 'Arial'
 MIN_PT = 12
+# A document may keep text smaller than MIN_PT (still Arial) by carrying its own minimum in
+# this attribute — on a python-docx Document, or on a ReportLab wrapper flowable (e.g. a
+# KeepInFrame) for its contents. Used by the one-page Faculty Assignment form, which has to
+# fit one sheet like the paper form. Every other export keeps MIN_PT.
+MIN_PT_ATTR = '_house_min_pt'
+
+
+def _min_pt_of(obj, default=MIN_PT):
+    v = getattr(obj, MIN_PT_ATTR, None)
+    return default if v is None else float(v)
 # The letterhead logo, set by the app. A document that has no picture of its own gets
 # it centered at the top, so every export carries the same letterhead.
 LOGO_PATH = None
@@ -87,27 +97,27 @@ def _rl_font(name):
 
 # ── PDF (ReportLab) ─────────────────────────────────────────────────────────────
 
-def _rl_style(st, cache):
-    """A copy of a ParagraphStyle in Arial, at least MIN_PT, leading scaled with it.
+def _rl_style(st, cache, min_pt=MIN_PT):
+    """A copy of a ParagraphStyle in Arial, at least min_pt, leading scaled with it.
     Returns (new style, growth ratio of its line height)."""
-    key = id(st)
+    key = (id(st), min_pt)
     if key in cache:
         return cache[key]
     new = copy.copy(st)
     old_size = float(getattr(st, 'fontSize', 10) or 10)
     old_lead = float(getattr(st, 'leading', old_size * 1.2) or old_size * 1.2)
-    size = max(MIN_PT, old_size)
+    size = max(min_pt, old_size)
     new.fontName = _rl_font(getattr(st, 'fontName', 'Helvetica'))
     new.fontSize = size
     new.leading = max(old_lead * size / old_size, size * 1.15)
     if getattr(st, 'bulletFontName', None):
         new.bulletFontName = _rl_font(st.bulletFontName)
-        new.bulletFontSize = max(MIN_PT, float(getattr(st, 'bulletFontSize', size) or size))
+        new.bulletFontSize = max(min_pt, float(getattr(st, 'bulletFontSize', size) or size))
     cache[key] = (new, new.leading / old_lead if old_lead else 1.0)
     return cache[key]
 
 
-def _rl_walk(obj, cache):
+def _rl_walk(obj, cache, min_pt=MIN_PT):
     """Rebuild obj (a flowable, list or cell value) in the house style.
     Returns (new obj, largest line-height growth inside it)."""
     from reportlab.platypus import Paragraph, Table
@@ -115,23 +125,27 @@ def _rl_walk(obj, cache):
     if isinstance(obj, (list, tuple)):
         out, grow = [], 1.0
         for x in obj:
-            nx, g = _rl_walk(x, cache)
+            nx, g = _rl_walk(x, cache, min_pt)
             out.append(nx); grow = max(grow, g)
         return (out if isinstance(obj, list) else tuple(out)), grow
     if isinstance(obj, Paragraph):
-        st, g = _rl_style(obj.style, cache)
+        st, g = _rl_style(obj.style, cache, min_pt)
         p = Paragraph(obj.text, st, bulletText=getattr(obj, 'bulletText', None))
         for a in ('hAlign', 'vAlign', 'keepWithNext'):
             if a in vars(obj):
                 setattr(p, a, getattr(obj, a))
         return p, g
     if isinstance(obj, Table):
-        _rl_table(obj, cache)
+        _rl_table(obj, cache, min_pt)
         return obj, 1.0
     if isinstance(obj, KeepTogether):
-        obj._content, _ = _rl_walk(list(obj._content), cache)
+        obj._content, _ = _rl_walk(list(obj._content), cache, min_pt)
         if type(obj) is KeepTogether:
             obj.__class__ = _keep_class()
+        return obj, 1.0
+    inner = getattr(obj, '_content', None)          # other wrappers (KeepInFrame): their contents,
+    if isinstance(inner, (list, tuple)):            # at the wrapper's own minimum if it has one
+        obj._content, _ = _rl_walk(list(inner), cache, _min_pt_of(obj, min_pt))
         return obj, 1.0
     return obj, 1.0
 
@@ -161,17 +175,17 @@ def _keep_class():
     return _KeepCls
 
 
-def _rl_table(t, cache):
+def _rl_table(t, cache, min_pt=MIN_PT):
     grow = 1.0
     for r, row in enumerate(t._cellvalues):
         for c, val in enumerate(row):
-            nv, g = _rl_walk(val, cache)
+            nv, g = _rl_walk(val, cache, min_pt)
             row[c] = nv; grow = max(grow, g)
     for row in t._cellStyles:
         for cs in row:
             old_size = float(cs.fontsize or 10)
             old_lead = float(cs.leading or old_size * 1.2)
-            size = max(MIN_PT, old_size)
+            size = max(min_pt, old_size)
             cs.fontname = _rl_font(cs.fontname)
             cs.fontsize = size
             cs.leading = max(old_lead * size / old_size, size * 1.15)
@@ -235,17 +249,26 @@ def _rl_grow_fixed_rows(t):
     return True
 
 
-def rl_apply(flowables):
-    """Restyle a ReportLab story in place (Arial, >= MIN_PT). No-op if the font can't load."""
+def _rl_has_image(f, cls):
+    """f is a letterhead image, or a wrapper (KeepInFrame…) whose first items hold one."""
+    if isinstance(f, cls):
+        return True
+    inner = getattr(f, '_content', None)
+    return isinstance(inner, (list, tuple)) and any(_rl_has_image(x, cls) for x in inner[:6])
+
+
+def rl_apply(flowables, min_pt=MIN_PT):
+    """Restyle a ReportLab story in place (Arial, >= min_pt; a wrapper flowable carrying
+    MIN_PT_ATTR uses its own minimum for its contents). No-op if the font can't load."""
     if not register_pdf_fonts():
         return flowables
     cache, out = {}, []
     for f in flowables:
-        nf, _ = _rl_walk(f, cache)
+        nf, _ = _rl_walk(f, cache, min_pt)
         out.append(nf)
     # No letterhead logo in this report: put it, centered, above everything.
     from reportlab.platypus import Image as _RLImage
-    if _logo_ok() and not any(isinstance(f, _RLImage) for f in out[:6]):
+    if _logo_ok() and not any(_rl_has_image(f, _RLImage) for f in out[:6]):
         from reportlab.lib.units import cm
         logo = _RLImage(LOGO_PATH, width=1.4 * cm, height=1.4 * cm)
         logo.hAlign = 'CENTER'
@@ -259,7 +282,7 @@ def rl_apply(flowables):
 
 # ── Word (python-docx) ──────────────────────────────────────────────────────────
 
-def _docx_font(font, ensure_size=True):
+def _docx_font(font, ensure_size=True, min_pt=MIN_PT):
     from docx.shared import Pt
     from docx.oxml.ns import qn
     font.name = FONT
@@ -271,8 +294,8 @@ def _docx_font(font, ensure_size=True):
             rpr.insert(0, rfonts)
         for a in ('w:ascii', 'w:hAnsi', 'w:cs', 'w:eastAsia'):
             rfonts.set(qn(a), FONT)
-    if ensure_size and (font.size is None or font.size.pt < MIN_PT):
-        font.size = Pt(MIN_PT)
+    if ensure_size and (font.size is None or font.size.pt < min_pt):
+        font.size = Pt(min_pt)
 
 
 def _docx_paragraphs(container):
@@ -285,13 +308,15 @@ def _docx_paragraphs(container):
 
 
 def docx_apply(doc):
-    """Every style and run of a Document in Arial, >= MIN_PT (body, tables, headers/footers)."""
+    """Every style and run of a Document in Arial, >= MIN_PT (body, tables, headers/footers).
+    A Document carrying MIN_PT_ATTR uses that minimum instead (still Arial)."""
     from docx.enum.style import WD_STYLE_TYPE
     from docx.enum.table import WD_ROW_HEIGHT_RULE
+    min_pt = _min_pt_of(doc)
     for st in doc.styles:
         if st.type in (WD_STYLE_TYPE.PARAGRAPH, WD_STYLE_TYPE.CHARACTER, WD_STYLE_TYPE.TABLE):
             try:
-                _docx_font(st.font, ensure_size=st.type == WD_STYLE_TYPE.PARAGRAPH)
+                _docx_font(st.font, ensure_size=st.type == WD_STYLE_TYPE.PARAGRAPH, min_pt=min_pt)
             except Exception:
                 pass
     parts = [doc]
@@ -309,7 +334,7 @@ def docx_apply(doc):
                 continue
             seen.add(p._p)                # (the element itself: keeps it alive, so no id reuse)
             for run in p.runs:
-                _docx_font(run.font)
+                _docx_font(run.font, min_pt=min_pt)
         for t in getattr(part, 'tables', []):
             _docx_rows_grow(t, WD_ROW_HEIGHT_RULE)
     _docx_logo(doc)
@@ -387,14 +412,14 @@ def _xl_center_images(ws):
             ext=XDRPositiveSize2D(pixels_to_EMU(w), pixels_to_EMU(h)))
 
 
-def xlsx_apply(wb):
-    """Every cell of a Workbook in Arial, >= MIN_PT; logos centered; columns/rows grown to fit."""
+def xlsx_apply(wb, min_pt=MIN_PT):
+    """Every cell of a Workbook in Arial, >= min_pt; logos centered; columns/rows grown to fit."""
     from openpyxl.styles import Font
     from openpyxl.utils import get_column_letter
     import warnings
     try:                                           # the workbook's default cell font, too
         normal = next(st for st in wb._named_styles if st.name == 'Normal')
-        normal.font = Font(name=FONT, sz=MIN_PT)
+        normal.font = Font(name=FONT, sz=min_pt)
     except Exception:
         pass
     for ws in wb.worksheets:
@@ -403,8 +428,8 @@ def xlsx_apply(wb):
             for cell in row:
                 f = cell.font
                 old = float(f.sz or 11) if f is not None else 11.0
-                size = max(MIN_PT, old)
-                if f is None or f.name != FONT or old < MIN_PT:
+                size = max(min_pt, old)
+                if f is None or f.name != FONT or old < min_pt:
                     with warnings.catch_warnings():
                         warnings.simplefilter('ignore')      # Font.copy is "deprecated" but exact
                         cell.font = f.copy(name=FONT, sz=size) if f is not None else Font(name=FONT, sz=size)

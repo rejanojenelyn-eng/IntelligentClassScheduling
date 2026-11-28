@@ -229,10 +229,11 @@ def test_sc8_absence_of_historical_preference_does_not_invalidate_schedule():
 # ── Section 19: merged-load three-way consistency ──────────────────────────
 
 def test_merged_load_agrees_across_csp_faculty_load_and_sc4():
-    """A valid 2-section, 1.5-hour merged NSTP session must report EXACTLY
-    1.5 hours through all three: CSPValidator/HC9, faculty_load.py's
-    compute_load_buckets (Faculty Load tab/DSS), and SC4's own PT-hours
-    input inside _fitness()."""
+    """A valid 2-section, 1.5-hour merged NSTP session must report the SAME load
+    through all three: CSPValidator/HC9, faculty_load.py's compute_load_buckets
+    (Faculty Load tab/DSS), and SC4's own PT-hours input inside _fitness() —
+    2.0: NSTP sections sharing one schedule are credited 1 hour each
+    (faculty_load.NSTP_SHARED_HOURS)."""
     a = _gene(subject_code='NSTP101', faculty_id='F1', room_id=1, course='BSIT',
               section_name='A', day='Monday', days_list=['Monday'],
               start_time=time(17, 0), end_time=time(18, 30), duration_hrs=1.5)
@@ -240,14 +241,16 @@ def test_merged_load_agrees_across_csp_faculty_load_and_sc4():
               section_name='B', day='Monday', days_list=['Monday'],
               start_time=time(17, 0), end_time=time(18, 30), duration_hrs=1.5)
     fac_row = {'employeestatus': 'Permanent',
-               'employeetype': {'regularload': 10, 'parttimeload': 1.5, 'teachingsubstitution': 0}}
+               'employeetype': {'regularload': 10, 'parttimeload': 2.0, 'teachingsubstitution': 0}}
     fac_map = {'F1': fac_row}
 
-    # 1) CSPValidator / HC9: 1.5h counted once, exactly at the 1.5h cap -> no violation.
+    # 1) CSPValidator / HC9: 2 x 1 hour, exactly at the 2.0 cap -> no violation; 1.5 is over.
     csp_violations = CSPValidator(config=NO_GRID).validate([a, b], fac_map)
     assert 'HC9' not in {v['rule'] for v in csp_violations}
+    tight = {'F1': dict(fac_row, employeetype=dict(fac_row['employeetype'], parttimeload=1.5))}
+    assert 'HC9' in {v['rule'] for v in CSPValidator(config=NO_GRID).validate([a, b], tight)}
 
-    # 2) faculty_load.py: Faculty Load tab / DSS -- same 1.5h total.
+    # 2) faculty_load.py: Faculty Load tab / DSS -- same 2.0 total.
     sessions = [
         {'subjectcode': 'NSTP101', 'year_section': 'BSIT-A', 'days': 'Monday',
          'time_code': '1718', 'time_range': '5:00 PM - 6:30 PM', 'hrs': 1.5},
@@ -255,11 +258,11 @@ def test_merged_load_agrees_across_csp_faculty_load_and_sc4():
          'time_code': '1718', 'time_range': '5:00 PM - 6:30 PM', 'hrs': 1.5},
     ]
     grouped = fl.group_assignments(sessions, config={})
-    assert sum(g['hrs'] for g in grouped) == 1.5
+    assert sum(g['hrs'] for g in grouped) == 2.0
 
     # 3) SC4 input inside _fitness(): the merge-aware PT-hours total feeding
-    # SC4 must also be 1.5, not 3.0 -- proven indirectly: with parttimeload
-    # set to exactly 1.5, a perfectly-matched PT total costs SC4 nothing.
+    # SC4 must also be 2.0, not 3.0 -- proven indirectly: with parttimeload
+    # set to exactly 2.0, a perfectly-matched PT total costs SC4 nothing.
     sched = _sched(NO_GRID)
     score, n_viol = sched._fitness([a, b], fac_map)
     assert n_viol == 0

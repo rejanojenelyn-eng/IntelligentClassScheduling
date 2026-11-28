@@ -30,7 +30,9 @@ def test_hc17_incomplete_three_section_pairing_does_not_deduplicate():
     assert sum(x['hrs'] for x in grouped) == 9.0
 
 
-def test_hc17_two_section_merge_counts_once():
+def test_hc17_two_section_merge_counts_one_hour_per_section():
+    # NSTP sections sharing one schedule: 1 hour each, not the 3-hour meeting once
+    # (faculty_load.NSTP_SHARED_HOURS); units untouched. Three sections above happen to be 3.
     cfg = _cfg([['BSIT1A','BSCS1A']])
     grouped = fl.group_assignments([_s('BSIT1A'), _s('BSCS1A')], config=cfg)
-    assert sum(x['hrs'] for x in grouped) == 3.0
+    assert sum(x['hrs'] for x in grouped) == 2.0

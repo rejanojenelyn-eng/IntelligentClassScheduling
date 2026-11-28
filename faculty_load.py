@@ -686,7 +686,10 @@ def merge_aware_additional_hours(rows, existing_slices=(), config=None):
     meetings = defaultdict(list)
     for r in rows or []:
         for d in _meeting_days(r):
-            meetings[(_code(r), d, r.get('start_time'), r.get('end_time'))].append(r)
+            code = _code(r)
+            # NSTP / ROTC variants (NSTP 001, NSTP 10013 ...) at one time are one class.
+            meetings[('NSTP*' if is_nstp_code(code) else code, d,
+                      r.get('start_time'), r.get('end_time'))].append(r)
 
     total = 0.0
     for (code, day, start, end), members in meetings.items():
@@ -695,6 +698,14 @@ def merge_aware_additional_hours(rows, existing_slices=(), config=None):
         # a different-faculty NSTP/OU shared session is HC16-valid operationally,
         # but each instructor keeps their own teaching hours.
         fid = members[0].get('faculty_id')
+        if code == 'NSTP*':
+            # NSTP sections sharing this meeting: 1 hour each (NSTP_SHARED_HOURS).
+            partners = [s for s in (existing_slices or [])
+                        if s.get('faculty_id') == fid and is_nstp_code(s.get('subject_code'))
+                        and s.get('day') == day and _hhmm(s.get('start_time')) == _hhmm(start)
+                        and _hhmm(s.get('end_time')) == _hhmm(end)]
+            total += nstp_added_credit(members, partners, hrs, cfg)
+            continue
         partners = [s for s in (existing_slices or [])
                     if s.get('faculty_id') == fid
                     and (s.get('subject_code') or '').upper() == code and s.get('day') == day
@@ -863,6 +874,133 @@ def faculty_overlap_exempt(a: dict, b: dict, config: dict = None,
     return bool(valid_merge) or nstp_shared_faculty_exempt(a, b)
 
 
+# ── NSTP / ROTC sections sharing one schedule ───────────────────────────────────────
+# NSTP (CWTS/ROTC) meets 3 hours, but when one faculty teaches several sections of it at
+# the SAME day and time (one combined class), each section is credited NSTP_SHARED_HOURS
+# hour instead — the Teaching Assignment's NO. OF HRS and the faculty's load (Regular /
+# Part-time / TS). The UNITS stay the subject's own (3). An NSTP class alone in its time
+# slot keeps its full hours. When a scheduler config is given, the sections must also
+# be a valid merge (in the Class Merging scope, every section pair allowed).
+NSTP_SHARED_HOURS = 1.0
+_NSTP_PREFIXES = ('NSTP', 'ROTC', 'CWTS')
+
+
+def is_nstp_code(code):
+    """NSTP / CWTS / ROTC subject (every curriculum variant: NSTP 001, NSTP 10013, ...)."""
+    return (code or '').strip().upper().startswith(_NSTP_PREFIXES)
+
+
+def _hhmm(v):
+    if v is None:
+        return None
+    if hasattr(v, 'strftime'):
+        return v.strftime('%H:%M')
+    s = str(v).strip()
+    return s[:5] if len(s) >= 5 and s[2] == ':' else s
+
+
+def _nstp_meeting_key(s):
+    """(faculty, day, start, end) of one meeting row — the session rows' 'start'/'end'
+    ('HH:MM'), else start_time/end_time, else the TIME text; None when unknown."""
+    day = s.get('days') or s.get('day')
+    start = s.get('start') if s.get('start') is not None else s.get('start_time')
+    end = s.get('end') if s.get('end') is not None else s.get('end_time')
+    fac = str(s.get('employeenumber') or s.get('faculty_id') or '').strip()
+    if not day:
+        return None
+    if start is not None and end is not None:
+        return (fac, day, _hhmm(start), _hhmm(end))
+    return (fac, day, s.get('time_range')) if s.get('time_range') else None
+
+
+def _nstp_section_label(s):
+    """'PROGRAM-SECTION' of a row (for the Class Merging section-pair rules), or None."""
+    prog = s.get('programcode') or s.get('course') or s.get('program')
+    sect = s.get('sectionname') or s.get('section_name')
+    if prog and sect:
+        return f"{str(prog).upper()}-{sect}"
+    return (str(s.get('year_section') or '').upper() or None)
+
+
+def _nstp_section_identity(s, i):
+    sid = s.get('sectionid') if s.get('sectionid') is not None else s.get('section_id')
+    if sid not in (None, ''):
+        return ('id', str(sid))
+    lbl = _nstp_section_label(s)
+    return ('label', lbl) if lbl else ('row', i)
+
+
+def _nstp_sections_valid(code, labels, config):
+    """The sections may share one class: no config (no rule to check), or in the Class
+    Merging scope with every section pair allowed (same rule as HC16/HC17)."""
+    if config is None:
+        return True
+    if not is_merge_in_scope(code, config):
+        return False
+    pairs = parse_merge_section_pairs(config.get('hc_merge_section_pairs'))
+    return all(_section_pair_allowed_by_label(a, b, pairs)
+               for i, a in enumerate(labels) for b in labels[i + 1:])
+
+
+def nstp_meeting_credit(n_sections, meeting_hours):
+    """Load credit of one NSTP meeting taught to `n_sections` sections by one faculty:
+    1 hour per section when shared, the meeting's own hours when it stands alone."""
+    if n_sections <= 0:
+        return 0.0
+    return n_sections * NSTP_SHARED_HOURS if n_sections > 1 else float(meeting_hours or 0)
+
+
+def nstp_added_credit(members, partners, meeting_hours, config=None):
+    """Change in one faculty's load when `members` (new rows of ONE NSTP meeting) join
+    `partners` (that faculty's already-counted rows of the same meeting, other sections):
+    the meeting's credit with everyone minus its credit before. Can be negative — a
+    second section turns a lone 3-hour class into 2 x 1 hour."""
+    def _secs(rows, tag):
+        out = {}
+        for i, r in enumerate(rows):
+            out.setdefault(_nstp_section_identity(r, (tag, i)), _nstp_section_label(r))
+        return out
+    old = _secs(partners, 'p')
+    every = dict(old)
+    every.update(_secs(members, 'm'))
+    code = (members[0].get('subject_code') or members[0].get('subjectcode')) if members else None
+
+    def _credit(secs):
+        if len(secs) > 1 and _nstp_sections_valid(code, list(secs.values()), config):
+            return len(secs) * NSTP_SHARED_HOURS
+        return float(meeting_hours or 0) * len(secs)      # not one shared class: each its own hours
+    return round(_credit(every) - (_credit(old) if old else 0.0), 4)
+
+
+def nstp_shared_credit(sessions, config=None):
+    """{row index: credited load hours} for the NSTP rows (of one or more faculty) that
+    share a meeting with another section's NSTP row of the same faculty: the first row
+    of each section gets NSTP_SHARED_HOURS, any further row of that same section in the
+    same meeting 0. Rows not in the result keep their own hours."""
+    by_meeting = defaultdict(list)
+    for i, s in enumerate(sessions):
+        if is_nstp_code(s.get('subjectcode') or s.get('subject_code')):
+            k = _nstp_meeting_key(s)
+            if k:
+                by_meeting[k].append(i)
+    out = {}
+    for idxs in by_meeting.values():
+        sections = {}
+        for i in idxs:
+            sections.setdefault(_nstp_section_identity(sessions[i], i), []).append(i)
+        if len(sections) < 2:
+            continue
+        labels = [_nstp_section_label(sessions[rows[0]]) for rows in sections.values()]
+        code = sessions[idxs[0]].get('subjectcode') or sessions[idxs[0]].get('subject_code')
+        if not _nstp_sections_valid(code, labels, config):
+            continue
+        for rows in sections.values():
+            out[rows[0]] = NSTP_SHARED_HOURS
+            for j in rows[1:]:
+                out[j] = 0.0
+    return out
+
+
 def _session_bucket_hours(s, h, designee, config):
     """(regular_hrs, pt_hrs) of one load session worth `h` credited hours: a designee's
     session is split by time segment (designee_segments); anyone else's is classified
@@ -893,6 +1031,9 @@ def group_assignments(sessions, config=None, designee=False):
     policy = _merge_policy_of(config)
     if policy is not None:
         return _group_assignments_by_event(sessions, policy, designee=designee, config=config)
+    # NSTP / ROTC sections sharing one schedule: 1 hour per section (units unchanged) —
+    # see NSTP_SHARED_HOURS. Those rows skip the hours-once merge dedup below.
+    nstp_credit = nstp_shared_credit(sessions, config)
     skip_hours = [False] * len(sessions)
     if config is not None:
         merge_section_pairs = parse_merge_section_pairs(config.get('hc_merge_section_pairs'))
@@ -942,11 +1083,18 @@ def group_assignments(sessions, config=None, designee=False):
     order = []
     for i, s in enumerate(sessions):
         key = (s.get('subjectcode'), s.get('year_section'))
-        h = 0.0 if skip_hours[i] else float(s.get('hrs') or 0)
+        if i in nstp_credit:
+            h = nstp_credit[i]
+        else:
+            h = 0.0 if skip_hours[i] else float(s.get('hrs') or 0)
         rh, ph = _session_bucket_hours(s, h, designee, config)
         pair = (s.get('days'), s.get('time_range'))
+        if i in nstp_credit and key in groups:
+            groups[key]['nstp_shared'] = True       # its hours are the shared credit
         if key not in groups:
             g = dict(s)
+            if i in nstp_credit:
+                g['nstp_shared'] = True
             g['_reg_hrs'] = rh
             g['_pt_hrs'] = ph
             g['_days'] = [s.get('days')] if s.get('days') else []

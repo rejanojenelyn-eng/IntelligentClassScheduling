@@ -118,10 +118,11 @@ def test_additional_hours_normal_and_multi_day_rows():
     assert faculty_load.merge_aware_additional_hours([two_day], config=NSTP_ONLY) == 3.0
 
 
-def test_additional_hours_same_faculty_merge_counts_once():
+def test_additional_hours_same_faculty_nstp_merge_is_one_hour_per_section():
+    # NSTP sections sharing one schedule: 1 hour each (faculty_load.NSTP_SHARED_HOURS).
     rows = [_gene(code='NSTP101', day='Sunday', start=time(8, 0), end=time(11, 0), section=s)
             for s in ('A', 'B')]
-    assert faculty_load.merge_aware_additional_hours(rows, config=NSTP_ONLY) == 3.0
+    assert faculty_load.merge_aware_additional_hours(rows, config=NSTP_ONLY) == 2.0
 
 
 def test_additional_hours_three_sections_need_the_full_clique():
@@ -136,9 +137,10 @@ def test_additional_hours_out_of_scope_same_subject_is_not_a_merge():
     assert faculty_load.merge_aware_additional_hours(rows, config=NSTP_ONLY) == 6.0
 
 
-def test_additional_hours_meeting_already_counted_in_other_section_adds_nothing():
+def test_additional_hours_joining_another_sections_nstp_meeting_recredits_it():
+    # The other section's lone 3-hour class (counted 3) becomes 2 sections x 1 hour = 2.
     row = _gene(code='NSTP101', day='Sunday', start=time(8, 0), end=time(11, 0), section='A')
-    assert faculty_load.merge_aware_additional_hours([row], [_slice()], config=NSTP_ONLY) == 0.0
+    assert faculty_load.merge_aware_additional_hours([row], [_slice()], config=NSTP_ONLY) == -1.0
     assert faculty_load.merge_aware_additional_hours(
         [row], [_slice(fac='F2')], config=NSTP_ONLY) == 3.0     # D: other faculty's slice
 
@@ -158,9 +160,10 @@ def test_summary_counts_merged_class_once_and_keeps_buckets_separate():
             _batch_row('NSTP101', 2, 'B', 'Sunday', time(8, 0), time(11, 0)),
             _batch_row('IT101', 1, 'A', 'Monday', time(9, 0), time(12, 0))]
     summary = faculty_load.summarize_faculty_load(rows, NSTP_ONLY)
-    assert (summary['regular'], summary['pt'], summary['total']) == (3.0, 3.0, 6.0)
+    # NSTP A + B share Sunday 8-11: 1 hour each (PT); IT101 3h Regular.
+    assert (summary['regular'], summary['pt'], summary['total']) == (3.0, 2.0, 5.0)
     assert len(summary['slices']) == 3
-    assert faculty_load.load_total(summary) == 6.0 and faculty_load.load_total(4.5) == 4.5
+    assert faculty_load.load_total(summary) == 5.0 and faculty_load.load_total(4.5) == 4.5
 
 
 class _RecordingCursor:
@@ -209,7 +212,7 @@ def test_get_faculty_scheduled_hours_is_merge_aware(monkeypatch):
             _batch_row('NSTP101', 2, 'B', 'Sunday', time(8, 0), time(11, 0))]
     monkeypatch.setattr(faculty_load, 'get_faculty_sessions', lambda *a, **k: rows)
     total, sessions = faculty_load.get_faculty_scheduled_hours(None, 'F1', 'AY', 'A', config=NSTP_ONLY)
-    assert total == 3.0 and len(sessions) == 2
+    assert total == 2.0 and len(sessions) == 2           # 2 NSTP sections x 1 hour
 
 
 # ── Publish/Save Draft total-load gate (app) ────────────────────────────────

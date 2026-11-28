@@ -39,9 +39,16 @@ LOAD_HEADERS = ['SUBJECT CODE', 'SUBJECT DESCRIPTION', 'UNITS', 'YEAR & SECTION'
                 'TIME', 'NO. OF HRS', 'DAY/S', 'ROOM', 'EFFTVTY.']
 HOURS_COL = LOAD_HEADERS.index('NO. OF HRS')
 LOAD_CENTER = {0, 2, 3, 4, 5, 6, 7, 8, 9}          # everything but the description
-LOAD_COL_CM = [1.75, 3.95, 0.95, 2.05, 0.95, 3.45, 1.15, 1.2, 1.4, 1.75]   # = 18.6 cm (A4 portrait, 1.2 cm margins)
-LOAD_XLSX_W = [12, 28, 7, 14, 7, 26, 8, 8, 10, 12]
+LOAD_COL_CM = [1.75, 4.65, 0.95, 2.05, 0.95, 2.75, 1.15, 1.2, 1.4, 1.75]   # = 18.6 cm (A4 portrait, 1.2 cm margins)
+LOAD_XLSX_W = [12, 33, 7, 14, 7, 21, 8, 8, 10, 12]
 MIN_LOAD_ROWS = 10                                   # ruled rows per table, like the paper form
+MAX_RULED_ROWS = 21     # ruled rows on the whole form (the paper form has ~21): blank padding
+                        # gives way first, so a 3rd table (TS) still fits one page — see _blank_rows
+# Each faculty's form fits ONE page, like the paper form: it keeps its own small type
+# (Arial, not the 12 pt minimum of the other exports — see export_style.MIN_PT_ATTR),
+# the PDF shrinks a form that is still too long to its page, and Excel prints each
+# sheet on one page.
+FORM_MIN_PT = 6.5
 
 
 DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -295,6 +302,21 @@ def _sections(d):
 
 
 
+def _blank_rows(sections):
+    """Blank ruled rows under each load table (aligned with _sections): each table is
+    padded up to MIN_LOAD_ROWS for hand-filling, but the whole form keeps to about
+    MAX_RULED_ROWS so it fits one page — the largest padding shrinks first, every table
+    keeps at least one blank row, and a class row is never dropped."""
+    used = [len(s[1]) for s in sections]
+    blank = [max(0, MIN_LOAD_ROWS - n) for n in used]
+    while sum(used) + sum(blank) > MAX_RULED_ROWS and any(b > 1 for b in blank):
+        i = max(range(len(blank)), key=lambda k: blank[k])
+        blank[i] -= 1
+    return blank
+
+
+
+
 def _ts_line(d):
     if d.get('ts'):
         return None             # already its own section (see _sections)
@@ -347,6 +369,70 @@ def _sheet_title(d, used):
 # form's own A4 portrait page, exactly as the faculty's own export.
 PDF_DOC_FACTORY = None      # callable like SimpleDocTemplate(buf, pagesize=..., **kw)
 DOCX_HOOK = None            # callable(docx Document) run just before saving
+DOCX_ORIENTATION = None     # callable -> 'landscape' / 'portrait' / None: the page DOCX_HOOK will
+                            # turn the form to, so Word's one-page fit (_docx_fit_scale) uses it
+
+
+# ── Word: one page per form ──────────────────────────────────────────────────────
+# Word can't shrink a form to its page the way the PDF does, so each form's height is
+# estimated (Arial metrics, the column widths below) and, when it would run past the
+# page, its type and spacing are scaled down just enough to fit. Light forms stay 1:1.
+_PT_PER_CM = 28.3465
+_CELL_PAD_PT = 10.8         # Word's default cell margins, left + right
+_LINE = 1.17                # Arial line height / font size in Word (single spacing)
+_A4_W_CM, _A4_H_CM = 21.0, 29.7
+_DOCX_MARGIN_LR_CM, _DOCX_MARGIN_TB_CM = 1.2, 1.0
+_DOCX_FILL = 0.95           # use at most this share of the page height (estimate safety)
+_DOCX_MIN_SCALE = 0.55
+
+
+def _wrap_lines(text, width_cm, sz, bold=False):
+    """Lines a cell's text takes at `sz` pt in a column `width_cm` wide (estimate)."""
+    import math
+    inner = max(width_cm * _PT_PER_CM - _CELL_PAD_PT, 1.0)
+    per_char = sz * (0.56 if bold else 0.52)
+    return sum(max(1, math.ceil(len(part) * per_char / (inner * 0.9)))
+               for part in str(text or '').split('\n'))
+
+
+def _docx_form_height_pt(d, wf=1.0):
+    """Estimated height (pt) of one Word form at full size; wf widens the columns
+    (landscape)."""
+    def row(cells, widths, sz, bold=False):
+        return max(_wrap_lines(t, w * wf, sz, bold) for t, w in zip(cells, widths)) * sz * _LINE + 1
+    h = 7 * _LINE                                       # the page-break line before a form
+    h += 1.4 * _PT_PER_CM + 7 * _LINE                   # logo
+    for i, _ in enumerate(_title_lines(d)):
+        h += (14 if i == 0 else 10) * _LINE + 2
+    h += 11 * _LINE + 2 + 7 * _LINE + 4                 # campus banner + spacer
+    for vals in _info_rows(d):
+        h += row(vals, [2.4, 6.9, 2.4, 6.9], 8)
+    secs = _sections(d)
+    for (title, rows, *_), n_blank in zip(secs, _blank_rows(secs)):
+        h += 5 + 9 * _LINE + 2
+        h += row(LOAD_HEADERS, LOAD_COL_CM, 6.5, True)
+        h += sum(row(_load_row(r), LOAD_COL_CM, 7) for r in rows)
+        h += n_blank * (7 * _LINE + 1)
+        h += 2 + 8 * _LINE + 2
+    if _ts_line(d):
+        h += 2 + 8 * _LINE + 2
+    grid_w = [3.0] + [2.2] * 7
+    h += 5 + 9 * _LINE + 2 + (7 * _LINE + 1) * 4       # per-day grid: title, header, 3 rows
+    h += 5 + 9 * _LINE + 2 + (7 * _LINE + 1)            # official grid: title, header
+    h += sum(max(0.9 * _PT_PER_CM, row(r, grid_w, 7)) for r in _official_rows(d))
+    h += 5 + _wrap_lines(LEGEND, sum(LOAD_COL_CM) * wf, 7, True) * 7 * _LINE + 2
+    h += 12 + 9 * _LINE + 2 + 8 * _LINE + 2              # signature line + caption
+    return h
+
+
+def _docx_fit_scale(d):
+    """Scale (<= 1) for a form's Word type and spacing so it fits one page."""
+    landscape = bool(DOCX_ORIENTATION) and DOCX_ORIENTATION() == 'landscape'
+    page_h = (_A4_W_CM if landscape else _A4_H_CM) - 2 * _DOCX_MARGIN_TB_CM
+    wf = ((_A4_H_CM - 2 * _DOCX_MARGIN_LR_CM) / sum(LOAD_COL_CM)) if landscape else 1.0
+    budget = page_h * _PT_PER_CM * _DOCX_FILL
+    est = _docx_form_height_pt(d, wf)
+    return 1.0 if est <= budget else max(_DOCX_MIN_SCALE, budget / est)
 
 
 
@@ -408,9 +494,14 @@ def gen_xlsx(d, logo_path=None):
         ws.title = _sheet_title(d, _titles)
         ws.sheet_view.showGridLines = False
         ws.page_setup.orientation = 'portrait'
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
         ws.sheet_properties.pageSetUpPr.fitToPage = True
         ws.page_setup.fitToWidth = 1
-        ws.page_setup.fitToHeight = 0
+        ws.page_setup.fitToHeight = 1                    # the whole form on one printed page
+        ws.page_margins.left = ws.page_margins.right = 0.4
+        ws.page_margins.top = ws.page_margins.bottom = 0.4
+        ws.page_margins.header = ws.page_margins.footer = 0.2
+        ws.print_options.horizontalCentered = True
 
 
         MAROON = PatternFill('solid', fgColor=MAROON_HEX)
@@ -464,13 +555,14 @@ def gen_xlsx(d, logo_path=None):
         rn += 1
 
 
-        for title, rows, total_lbl, total, total_hrs in _sections(d):
+        _secs = _sections(d)
+        for (title, rows, total_lbl, total, total_hrs), n_blank in zip(_secs, _blank_rows(_secs)):
             ws.cell(rn, 1, title).font = Font(bold=True, size=10)
             rn += 1
             for ci, h in enumerate(LOAD_HEADERS, 1):
                 c = ws.cell(rn, ci, h); c.font = Font(bold=True, size=8); c.border = brd; c.alignment = center
             ws.row_dimensions[rn].height = 24; rn += 1
-            for i in range(max(len(rows), MIN_LOAD_ROWS)):
+            for i in range(len(rows) + n_blank):
                 vals = _load_row(rows[i]) if i < len(rows) else [''] * N
                 for ci, v in enumerate(vals):
                     if i < len(rows) and ci == 2:
@@ -522,7 +614,7 @@ def gen_xlsx(d, logo_path=None):
 
 
     buf = io.BytesIO()
-    export_style.xlsx_apply(wb)          # Arial, >= 12 pt, logo centered
+    export_style.xlsx_apply(wb, min_pt=FORM_MIN_PT)     # Arial (form's own sizes), logo centered
     wb.save(buf); buf.seek(0)
     return buf.read()
 
@@ -542,11 +634,20 @@ def gen_docx(d, logo_path=None):
 
 
     BLACK, WHITE = RGBColor(0, 0, 0), RGBColor(0xFF, 0xFF, 0xFF)
+    forms = _payloads(d)
+    scales = [_docx_fit_scale(f) for f in forms]          # one page per form (see _docx_fit_scale)
+    k = 1.0                                               # the current form's scale (read by the helpers)
     doc = Document()
+    # Keep the form's own (possibly scaled-down) sizes — not export_style's 12 pt minimum.
+    setattr(doc, export_style.MIN_PT_ATTR, min([FORM_MIN_PT] + [FORM_MIN_PT * s for s in scales]))
     for s in doc.sections:
-        s.left_margin = s.right_margin = Cm(1.2)
-        s.top_margin = s.bottom_margin = Cm(1.0)
+        s.page_width, s.page_height = Cm(_A4_W_CM), Cm(_A4_H_CM)   # A4, like the PDF / Excel (not Letter)
+        s.left_margin = s.right_margin = Cm(_DOCX_MARGIN_LR_CM)
+        s.top_margin = s.bottom_margin = Cm(_DOCX_MARGIN_TB_CM)
     doc.styles['Normal'].paragraph_format.space_after = Pt(0)
+    # Word sizes a line by its paragraph mark too: at the default 11 pt every table row
+    # (blank ones included) is taller than its 7 pt text, pushing the form onto a 2nd page.
+    doc.styles['Normal'].font.size = Pt(round(7 * min(scales + [1.0]), 1))
 
 
     def _bg(cell, hex6):
@@ -560,7 +661,7 @@ def gen_docx(d, logo_path=None):
         cell.text = ''
         p = cell.paragraphs[0]
         run = p.add_run(str(text) if text is not None else '')
-        run.font.bold = bold; run.font.size = Pt(sz); run.font.color.rgb = color or BLACK
+        run.font.bold = bold; run.font.size = Pt(round(sz * k, 1)); run.font.color.rgb = color or BLACK
         p.alignment = align
         p.paragraph_format.space_after = Pt(0)
         if fill:
@@ -578,18 +679,19 @@ def gen_docx(d, logo_path=None):
 
     def _para(text, bold=True, sz=9, align=WD_ALIGN_PARAGRAPH.LEFT, before=6, italic=False):
         p = doc.add_paragraph(); p.alignment = align
-        p.paragraph_format.space_before = Pt(before); p.paragraph_format.space_after = Pt(2)
-        r = p.add_run(text); r.font.bold = bold; r.font.italic = italic; r.font.size = Pt(sz)
+        p.paragraph_format.space_before = Pt(before * k); p.paragraph_format.space_after = Pt(2 * k)
+        r = p.add_run(text); r.font.bold = bold; r.font.italic = italic; r.font.size = Pt(round(sz * k, 1))
         r.font.color.rgb = BLACK
         return p
 
 
-    for _idx, d in enumerate(_payloads(d)):
+    for _idx, d in enumerate(forms):
+        k = scales[_idx]
         if _idx:
             doc.add_page_break()                    # next faculty's form
         try:
             p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p.add_run().add_picture(logo_path, width=Cm(1.8))
+            p.add_run().add_picture(logo_path, width=Cm(1.4 * k))
         except Exception:
             pass
         for i, text in enumerate(_title_lines(d)):
@@ -611,9 +713,10 @@ def gen_docx(d, logo_path=None):
         _widths(info, [2.4, 6.9, 2.4, 6.9])
 
 
-        for title, rows, total_lbl, total, total_hrs in _sections(d):
-            _para(title, sz=9, before=8)
-            n_rows = max(len(rows), MIN_LOAD_ROWS)
+        _secs = _sections(d)
+        for (title, rows, total_lbl, total, total_hrs), n_blank in zip(_secs, _blank_rows(_secs)):
+            _para(title, sz=9, before=5)
+            n_rows = len(rows) + n_blank
             tbl = doc.add_table(rows=1 + n_rows, cols=len(LOAD_HEADERS))
             tbl.style = 'Table Grid'; tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
             _widths(tbl, LOAD_COL_CM)
@@ -634,7 +737,7 @@ def gen_docx(d, logo_path=None):
         grid_w = [3.0] + [2.2] * 7
         for grid_title, grid_rows in (('TEACHING LOAD PER DAY (HOURS)', _per_day_rows(d)),
                                       ('OFFICIAL TIME / ADVISING TIME', _official_rows(d))):
-            _para(grid_title, sz=9, align=WD_ALIGN_PARAGRAPH.CENTER, before=8)
+            _para(grid_title, sz=9, align=WD_ALIGN_PARAGRAPH.CENTER, before=5)
             g = doc.add_table(rows=1 + len(grid_rows), cols=8)
             g.style = 'Table Grid'; g.alignment = WD_TABLE_ALIGNMENT.CENTER
             _widths(g, grid_w)
@@ -647,11 +750,11 @@ def gen_docx(d, logo_path=None):
                 for i, v in enumerate(row[1:]):
                     _cell(cells[i + 1], v, bold=(row[0] == 'TOTAL'), sz=7)
                 if grid_title.startswith('OFFICIAL'):
-                    g.rows[ri + 1].height = Cm(0.9)
+                    g.rows[ri + 1].height = Cm(0.9 * k)
 
 
-        _para(LEGEND, sz=7, before=8)
-        _para('______________________________', bold=False, sz=9, align=WD_ALIGN_PARAGRAPH.RIGHT, before=22)
+        _para(LEGEND, sz=7, before=5)
+        _para('______________________________', bold=False, sz=9, align=WD_ALIGN_PARAGRAPH.RIGHT, before=12)
         _para('Signature over Printed Name', bold=False, italic=True, sz=8, align=WD_ALIGN_PARAGRAPH.RIGHT, before=0)
 
 
@@ -674,7 +777,7 @@ def gen_pdf(d, logo_path=None):
     from reportlab.lib.units import cm
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.platypus import (SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer,
-                                    KeepTogether, PageBreak, Image as _RLImage)
+                                    KeepInFrame, PageBreak, Image as _RLImage)
     from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
     from xml.sax.saxutils import escape as _esc
 
@@ -719,6 +822,7 @@ def gen_pdf(d, logo_path=None):
     for _idx, d in enumerate(_payloads(d)):
         if _idx:
             story.append(PageBreak())               # next faculty's form
+        form_start = len(story)
         try:
             logo = _RLImage(logo_path, width=1.35*cm, height=1.35*cm); logo.hAlign = 'CENTER'
             story.append(logo)
@@ -739,18 +843,21 @@ def gen_pdf(d, logo_path=None):
         story.append(info)
 
 
-        for title, rows, total_lbl, total, total_hrs in _sections(d):
+        _secs = _sections(d)
+        for (title, rows, total_lbl, total, total_hrs), n_blank in zip(_secs, _blank_rows(_secs)):
             data = [[P(h, hdr) for h in LOAD_HEADERS]]
-            for i in range(max(len(rows), MIN_LOAD_ROWS)):
+            for i in range(len(rows) + n_blank):
                 vals = _load_row(rows[i]) if i < len(rows) else [''] * len(LOAD_HEADERS)
                 data.append([P(v, cell_c if ci in LOAD_CENTER else cell_l) for ci, v in enumerate(vals)])
             tbl = Table(data, colWidths=[w*cm for w in LOAD_COL_CM], repeatRows=1,
                         rowHeights=[None] + [0.5*cm if i >= len(rows) else None for i in range(len(data) - 1)])
             tbl.setStyle(TableStyle(grid))
-            story.append(KeepTogether([Paragraph(title, sec), tbl,
-                                       Paragraph(f"{_esc(total_lbl)}&nbsp;&nbsp;&nbsp;{_esc(_num(total))}"
-                                                 f"{'&nbsp;' * 12}{_esc(TOTAL_HOURS_LABEL)}&nbsp;&nbsp;&nbsp;"
-                                                 f"{_esc(_num(total_hrs))}", total_s)]))
+            # No KeepTogether: the whole form is one KeepInFrame on one page (below), and
+            # KeepTogether can't be drawn inside it.
+            story.extend([Paragraph(title, sec), tbl,
+                          Paragraph(f"{_esc(total_lbl)}&nbsp;&nbsp;&nbsp;{_esc(_num(total))}"
+                                    f"{'&nbsp;' * 12}{_esc(TOTAL_HOURS_LABEL)}&nbsp;&nbsp;&nbsp;"
+                                    f"{_esc(_num(total_hrs))}", total_s)])
         ts = _ts_line(d)
         if ts:
             story.append(Paragraph(f"{_esc(ts[0])}&nbsp;&nbsp;&nbsp;{_esc(_num(ts[1]))}", total_s))
@@ -765,7 +872,7 @@ def gen_pdf(d, logo_path=None):
                 data.append([P(row[0], bold_l)] + [P(v, st) for v in row[1:]])
             t = Table(data, colWidths=day_w, rowHeights=[None] + [row_h] * len(grid_rows))
             t.setStyle(TableStyle(grid))
-            story.append(KeepTogether([Paragraph(grid_title, sec_c), t]))
+            story.extend([Paragraph(grid_title, sec_c), t])
 
 
         story.append(Paragraph(_esc(LEGEND), legend_s))
@@ -773,8 +880,14 @@ def gen_pdf(d, logo_path=None):
         story.append(Paragraph('______________________________', sig_s))
         story.append(Paragraph('<i>Signature over Printed Name</i>', sig_s))
 
+        # The whole form on ONE page: a form too long for it (many subjects) is shrunk
+        # to fit, never continued on a 2nd page. The frame is the page minus its padding.
+        form = KeepInFrame(doc.width - 12, doc.height - 12, story[form_start:], mode='shrink')
+        setattr(form, export_style.MIN_PT_ATTR, FORM_MIN_PT)   # keep the form's own sizes
+        story[form_start:] = [form]
 
-    export_style.rl_apply(story)         # Arial, >= 12 pt
+
+    export_style.rl_apply(story)         # Arial (the form keeps its own sizes)
     doc.build(story)
     buf.seek(0)
     return buf.read()

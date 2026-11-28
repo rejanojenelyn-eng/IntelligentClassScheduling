@@ -1682,6 +1682,9 @@ class CSPValidator:
         # calculation (merge_groups.GroupMergePolicy.credit_rows). No inference below.
         _group_credit, _existing_delta = ({}, {}) if self._merge_policy is None else \
             self._group_mode_load_credit(schedule, faculty_map, _cross)
+        # NSTP / ROTC sections one faculty teaches at the same day+time: 1 load hour per
+        # section, not the meeting's hours (faculty_load.NSTP_SHARED_HOURS).
+        _counted_nstp_meetings: set = set()
 
         for cls in schedule:
             fnum = cls.get('faculty_id')
@@ -1704,6 +1707,29 @@ class CSPValidator:
                 hrs = _group_credit.get(id(cls), hrs)
                 if hrs <= 0:
                     continue
+            elif (faculty_load.is_nstp_code(cls.get('subject_code') or cls.get('subjectcode'))
+                  and len(_entry_days(cls)) <= 1):
+                # The whole meeting (every section of it in this schedule, plus the ones
+                # already in this faculty's existing load) is credited once, here, as the
+                # change it makes to that load — may be negative (a lone 3-hour class
+                # turning into 2 sections x 1 hour).
+                _key = faculty_load._nstp_meeting_key(cls)
+                if _key is None:
+                    pass
+                elif _key in _counted_nstp_meetings:
+                    continue
+                else:
+                    _counted_nstp_meetings.add(_key)
+                    _members = [g for g in schedule
+                                if faculty_load.is_nstp_code(g.get('subject_code') or g.get('subjectcode'))
+                                and faculty_load._nstp_meeting_key(g) == _key]
+                    _existing = _cross.get(fnum)
+                    _partners = [s for s in ((_existing.get('slices') or []) if isinstance(_existing, dict) else [])
+                                 if faculty_load.is_nstp_code(s.get('subject_code'))
+                                 and faculty_load._nstp_meeting_key(s) == _key]
+                    hrs = faculty_load.nstp_added_credit(_members, _partners, hrs, self._cfg)
+                    if hrs == 0:
+                        continue
             else:
                 # HC17 across sections: meeting days already counted in this
                 # faculty's existing load (a valid merge with another section's
@@ -5871,6 +5897,11 @@ class IntelligentScheduler:
                     ]
                     if siblings and all(self.csp.is_valid_merge(cls, sib) for sib in siblings):
                         counted_keys.add(key)
+                        if faculty_load.is_nstp_code(cls.get('subject_code')):
+                            # NSTP sections sharing the meeting: 1 hour each (as HC9).
+                            total_pt_hrs += faculty_load.nstp_meeting_credit(
+                                1 + len(siblings), cls.get('duration_hrs', 0) or 0)
+                            continue
                     total_pt_hrs += cls.get('duration_hrs', 0) or 0
                 score -= abs(total_pt_hrs - max_pt) * sc4_weight
 

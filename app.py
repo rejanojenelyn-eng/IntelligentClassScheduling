@@ -201,8 +201,6 @@ def _apply_schedule_version_schema():
             pass
 
 
-# Legacy call sites pass their request cursor. These never execute DDL on it: they only
-# make sure the dedicated-connection migration has run.
 def _ensure_source_col(cur=None):
     _ensure_schedule_version_schema()
 
@@ -215,12 +213,7 @@ def _ensure_schedule_version_empnum_col(cur=None):
     _ensure_schedule_version_schema()
 
 
-# Tables created lazily by request code (faculty release, faculty assignment, curriculum
-# lock, HC17 policy / opt-out). Their DDL used to run on the request's own cursor on EVERY
-# call: ALTER TABLE takes an ACCESS EXCLUSIVE lock held until that request commits, so
-# concurrent requests queued behind one another (the curriculum-lock one also rewrote
-# every row each time). Now applied once per process on a dedicated connection, like
-# _ensure_schedule_version_schema; a failure is logged and retried on the next call.
+
 _lazy_tables_ensured = set()
 
 
@@ -368,9 +361,7 @@ def _apply_local_tables():
             ALTER TABLE public.local_arrangement
             ADD COLUMN IF NOT EXISTS draft_fingerprint VARCHAR(64)
         """)
-        # Save/publish/archive write these and the optimistic-concurrency check reads
-        # updated_at. The DEFAULT fills existing rows during ADD COLUMN itself — no
-        # backfill UPDATE, which the Archived-immutability trigger below would reject.
+        
         _cur.execute("""
             ALTER TABLE public.local_arrangement
             ADD COLUMN IF NOT EXISTS reason TEXT
@@ -402,9 +393,7 @@ def _apply_local_tables():
                 semesterid       INT
             )
         """)
-        # Tracks Official slots that were vacated by a Local Arrangement override.
-        # Subjects in this table are "unscheduled" in the Local Scheduler context;
-        # their Official Published sessions are excluded from room-conflict detection.
+
         _cur.execute("""
             CREATE TABLE IF NOT EXISTS public.local_displaced_subjects (
                 id              SERIAL PRIMARY KEY,
@@ -419,7 +408,6 @@ def _apply_local_tables():
                 UNIQUE (programcode, yearlevel, sectionid, semesterid, subjectcode)
             )
         """)
-        # Catch existing databases up to the section-aware Local Scheduler schema.
         _cur.execute("""
             ALTER TABLE public.local_arrangement
             ADD COLUMN IF NOT EXISTS sectionid INT REFERENCES public.sections(sectionid)
@@ -447,13 +435,10 @@ def _apply_local_tables():
             ON public.local_displaced_subjects
                (programcode, yearlevel, sectionid, semesterid, subjectcode, is_active)
         """)
-
-        # status column for Draft → Published → Archived lifecycle
         _cur.execute("""
             ALTER TABLE public.local_arrangement
             ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'Draft'
         """)
-        # Backfill: existing rows without explicit status → treat as Published
         _cur.execute("""
             UPDATE public.local_arrangement
             SET status = 'Published'
@@ -516,9 +501,6 @@ def _apply_local_tables():
             BEFORE UPDATE OR DELETE ON public.local_arrangement_sessions
             FOR EACH ROW EXECUTE FUNCTION public.guard_local_archived_sessions()
         """)
-        # The Local Scheduler has no Draft step: Publish (and Restore) stage a Draft row and
-        # publish it at once. A Draft still here an hour later is a leftover of a publish
-        # that was rejected or interrupted — remove it so it can never be published later.
         _cur.execute(_STALE_LOCAL_DRAFTS_PURGE_SQL)
         _conn.commit()
         _local_tables_ensured = True
@@ -529,13 +511,6 @@ def _apply_local_tables():
         _cur.close()
         _conn.close()
 
-# ── Program Name History table ──────────────────────────────────
-# Lets a "what was this program called on date X" lookup survive a rename —
-# Program Code is the immutable identifier every table actually links against
-# (schedule/curriculum/sections all key off it), so renaming Program Name never
-# breaks data linkage; this table exists purely so past/official records (e.g.
-# a Reports export for a bygone semester) can keep showing the name that was
-# in effect back then instead of silently reflecting today's name.
 _program_name_history_ensured = False
 def _ensure_program_name_history_table():
     global _program_name_history_ensured
@@ -566,11 +541,6 @@ def _ensure_program_name_history_table():
         _cur.close()
         _conn.close()
 
-# Effective-name lookup: the name a program was known by on a given timestamp.
-# Prefer the most recent rename at/before that date; if the program was only
-# ever renamed AFTER that date, fall back to the earliest recorded old_name
-# (the name in effect before its first rename); otherwise (never renamed)
-# fall back to the program's current live name.
 _EFFECTIVE_PROGRAM_NAME_SQL = """
     COALESCE(
         (SELECT h.new_name FROM public.program_name_history h
@@ -583,7 +553,6 @@ _EFFECTIVE_PROGRAM_NAME_SQL = """
     )
 """
 
-# ── Activity Log table ────────────────────────────────────────
 _activity_log_ensured = False
 def _ensure_activity_log_table():
     global _activity_log_ensured
@@ -10998,6 +10967,7 @@ def _docx_apply_orientation(doc):
 # Without a chosen orientation both hooks leave the form exactly as before.
 _ta_export.PDF_DOC_FACTORY = _rl_doc
 _ta_export.DOCX_HOOK = _docx_apply_orientation
+_ta_export.DOCX_ORIENTATION = _export_orientation     # Word's one-page fit uses the chosen page
 
 
 def _xlsx_finalize(wb):
@@ -13707,9 +13677,10 @@ def _facsub_form_view(p):
     with the same helpers as the PDF/Word/Excel form, so the preview matches the file."""
     T = _ta_export
     secs = []
-    for title, rws, total_lbl, total, total_hrs in T._sections(p):
+    _secs = T._sections(p)
+    for (title, rws, total_lbl, total, total_hrs), n_blank in zip(_secs, T._blank_rows(_secs)):
         body = [T._load_row(r) for r in rws]
-        secs.append({'title': title, 'rows': body, 'blank': max(0, T.MIN_LOAD_ROWS - len(body)),
+        secs.append({'title': title, 'rows': body, 'blank': n_blank,
                      'total_label': total_lbl, 'total': T._num(total),
                      'hours_label': T.TOTAL_HOURS_LABEL, 'total_hours': T._num(total_hrs)})
     ts = T._ts_line(p)
@@ -34551,12 +34522,29 @@ def _fetch_report_data(report_type, params, cur):
 
     # ── PROGRAM LIST ─────────────────────────────────────────────────────────
     elif report_type == 'programs':
+        # Program Type / Program / Bridging Curriculum / Status: each a checkbox group (an
+        # empty group = All); every chosen filter is AND-ed, values within one are OR-ed.
+        # Status also accepts the older single 'status' value (All / Active / Inactive).
         where, p = [], []
-        if status and status != 'All':
-            if status.strip().lower() == 'active':
-                where.append("p.isactive = TRUE")
-            elif status.strip().lower() == 'inactive':
-                where.append("p.isactive = FALSE")
+        _has_bridging = ("EXISTS (SELECT 1 FROM curriculum cb WHERE cb.programcode = p.programcode "
+                         "AND cb.curriculumtype = 'WITH_BRIDGING')")
+        st = {s.strip().lower() for s in statuses if s and s.strip().lower() != 'all'}
+        if st == {'active'}:
+            where.append("p.isactive = TRUE")
+        elif st == {'inactive'}:
+            where.append("p.isactive = FALSE")
+        program_types = [t for t in _as_list(params.get('program_types')) if str(t).strip()]
+        if program_types:
+            where.append(f"COALESCE(p.programtype,'Undergraduate') IN ({','.join(['%s']*len(program_types))})")
+            p.extend(program_types)
+        if programs_f:
+            where.append(f"UPPER(p.programcode) IN ({','.join(['%s']*len(programs_f))})")
+            p.extend([c.upper() for c in programs_f])
+        bridging = {str(b).strip().lower() for b in _as_list(params.get('bridging')) if str(b).strip()}
+        if bridging == {'with'}:
+            where.append(_has_bridging)
+        elif bridging == {'regular'}:
+            where.append("NOT " + _has_bridging)
         cur.execute(f"""
             SELECT
                 p.programcode                            AS "Program Code",
@@ -34564,6 +34552,7 @@ def _fetch_report_data(report_type, params, cur):
                 COALESCE(p.programtype,'Undergraduate')  AS "Type",
                 COALESCE(p.numyearlevel,4)               AS "Year Levels",
                 COUNT(DISTINCT c.curriculumid)           AS "Curricula",
+                CASE WHEN {_has_bridging} THEN 'Yes' ELSE 'No' END AS "Bridging",
                 CASE WHEN p.isactive THEN 'Active' ELSE 'Inactive' END AS "Status"
             FROM programs p
             LEFT JOIN curriculum c ON c.programcode = p.programcode
@@ -34690,6 +34679,9 @@ def report_preview(report_type):
         'layout':   request.args.get('layout'),
         'faculty_types':  request.args.getlist('faculty_types'),
         'employee_numbers': request.args.getlist('employee_numbers'),   # Subject/Faculty: chosen faculty
+        # Program List: Program Type / Bridging Curriculum checkboxes (plus programs, statuses)
+        'program_types':  request.args.getlist('program_types'),
+        'bridging':       request.args.getlist('bridging'),
     }
     # Remove empty values so JS payload is clean
     filter_params = {k: v for k, v in params.items() if v}
@@ -35031,6 +35023,10 @@ def report_preview(report_type):
         ('Curriculum',    params.get('curriculum_ids'), curr_lookup),
         ('Building',      params.get('building_ids'),   bldg_lookup),
         ('Faculty Type',  params.get('faculty_types'),  None),
+        ('Program Type',  params.get('program_types'),  None),
+        ('Bridging',      params.get('bridging'),       {'with': 'With Bridging', 'regular': 'Regular only'}),
+        ('Status',        params.get('statuses') if report_type == 'programs' else None,
+                                                        {'Active': 'Active', 'Inactive': 'Inactive'}),
     ]
     active_filters += [
         chip for (label, vals, lkp) in multi_chip_map
@@ -35177,6 +35173,9 @@ def report_export(report_type):
         # Room Schedule reads its Table / Calendar choice from here; it was missing, so a
         # Calendar-view preview always exported the table layout.
         'layout':   payload.get('layout'),
+        # Program List: Program Type / Bridging Curriculum checkboxes (plus programs, statuses)
+        'program_types': payload.get('program_types'),
+        'bridging':      payload.get('bridging'),
     }
 
     if report_type == 'faculty_subject':
@@ -36553,12 +36552,15 @@ def _my_teaching_load_payload(cur, emp_num, ay_id, sem, source):
     import merge_groups as _mg_portal
     _portal_cfg = _load_cfg_for(ay_id, sem, cur=cur)
     _portal_group_mode = _mg_portal.policy_from_config(_portal_cfg) is not None
-    if _portal_group_mode:
-        buckets = faculty_load.compute_load_buckets(sessions, fac, config=_portal_cfg)
-    else:
-        buckets = faculty_load.compute_load_buckets(sessions, fac)
+    # Legacy model too: the Class Merging rules go along, so same-schedule NSTP sections
+    # are credited 1 hour each exactly as on the Faculty Load tab (NSTP_SHARED_HOURS).
+    buckets = faculty_load.compute_load_buckets(sessions, fac, config=_portal_cfg)
     _session_hours = faculty_load.credited_session_hours(
         sessions, _portal_cfg if _portal_group_mode else None)
+    if not _portal_group_mode:
+        # TEACHING LOAD PER DAY follows the same 1-hour NSTP credit as NO. OF HRS.
+        for _i, _h in faculty_load.nstp_shared_credit(sessions, _portal_cfg).items():
+            _session_hours[_i] = _h
 
 
     cur.execute("""
@@ -36605,8 +36607,9 @@ def _my_teaching_load_payload(cur, emp_num, ay_id, sem, source):
             'time_range':   _collapse_time_range(g.get('time_range')) or '—',
             # NO. OF HRS: every meeting in the (uncollapsed) TIME cell, e.g. M/TH 2-4PM = 4.
             # A row split across buckets (designee Regular/PT time, or a cap spill into TS)
-            # shows only its own share, which the TIME text alone can't express.
-            'hours':        (round(float(g.get('hrs') or 0), 2) if g.get('_split')
+            # shows only its own share, which the TIME text alone can't express; so does
+            # an NSTP section sharing its schedule with others (1 hour each, NSTP_SHARED_HOURS).
+            'hours':        (round(float(g.get('hrs') or 0), 2) if (g.get('_split') or g.get('nstp_shared'))
                              else _ta_export.range_hours(g.get('time_range'))),
             'days':         _abbr_days(g.get('days')),
             'room':         g.get('room') or 'TBA',
@@ -45750,6 +45753,11 @@ def api_faculty_teaching_assignments():
                         if _info:
                             _grp['units'] = float(_info.get('creditunits') or 0)
                             _grp['hrs']   = float(_info.get('tuitionhours') or 0)
+                    elif faculty_load.is_nstp_code(_code_u):
+                        # NSTP / ROTC sections sharing one schedule: 1 hour per section
+                        # (units unchanged) — the same credit as the Teaching Assignment.
+                        _grp['hrs']   = _n_sections * faculty_load.NSTP_SHARED_HOURS
+                        _grp['nstp_shared'] = True
                 del _grp['_year_sections']
                 _grp.pop('_rooms', None)
             sessions = _collapsed

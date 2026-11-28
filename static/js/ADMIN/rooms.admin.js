@@ -747,6 +747,9 @@ function openRoomSchedExportModal() {
     document.getElementById('roomSchedBtnLabel').textContent = 'Export';
     document.getElementById('roomSchedConfirmBtn').disabled = true;
     document.getElementById('roomSchedFmtError').style.display = 'none';
+    // Select All checkboxes / the Academic Year dropdown follow the reset above.
+    if (window.SelectAll) SelectAll.refreshAll();
+    if (window.MultiDD) MultiDD.refreshAll();
     document.getElementById('roomSchedExpModal').style.display = 'flex';
 }
 function closeRoomSchedExportModal() {

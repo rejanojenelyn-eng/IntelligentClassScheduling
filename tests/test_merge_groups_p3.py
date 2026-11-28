@@ -333,7 +333,7 @@ def test_cross_program_check_credits_the_merged_event_once(monkeypatch):
 def test_legacy_group_assignments_and_buckets_are_unchanged():
     rows = [row(1), row(2)]
     legacy = fl.group_assignments(rows, config=dict(LEGACY))
-    assert [g['hrs'] for g in legacy] == [3.0, 0.0]           # legacy NSTP inference collapses
+    assert [g['hrs'] for g in legacy] == [1.0, 1.0]           # legacy: same-schedule NSTP = 1 hour/section
     # a policy object in a legacy config is ignored
     assert fl.group_assignments(rows, config=mg.with_policy(dict(LEGACY), policy())) == legacy
     assert fl.credited_session_hours(rows, None) == [3.0, 3.0]

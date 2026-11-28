@@ -491,7 +491,7 @@
     <div class="room-exp-body">
       <div>
         <div class="room-exp-section-label"><i class="fas fa-calendar"></i>&nbsp;Step 1 &mdash; Select Academic Year</div>
-        <div class="room-exp-bldg-list" id="roomSchedAyList">
+        <div class="room-exp-bldg-list" id="roomSchedAyList" data-multi-dd="Select academic year(s)" data-select-all>
           {% for ay in acad_years %}
           <div class="room-exp-bldg-item" onclick="_toggleRoomSchedCb(this)">
             <input type="checkbox" class="rse-ay-cb" value="{{ ay.academicyearid }}" onclick="event.stopPropagation()" onchange="_onRoomSchedCbChange(this)">
@@ -502,7 +502,7 @@
       </div>
       <div>
         <div class="room-exp-section-label"><i class="fas fa-book-open"></i>&nbsp;Step 2 &mdash; Select Semester</div>
-        <div class="room-exp-bldg-list">
+        <div class="room-exp-bldg-list" data-select-all>
           <div class="room-exp-bldg-item" onclick="_toggleRoomSchedCb(this)">
             <input type="checkbox" class="rse-sem-cb" value="A" onclick="event.stopPropagation()" onchange="_onRoomSchedCbChange(this)">
             <span class="room-exp-bldg-name">1st Semester</span>
@@ -570,4 +570,16 @@
 
 
 <script src="{{ url_for('static', filename='js/ACAD HEAD/room.acad.js') }}"></script>
+<script src="{{ url_for('static', filename='js/multi_dropdown.js') }}"></script>
+<script src="{{ url_for('static', filename='js/select_all.js') }}"></script>
+<script>
+    // Room Schedule Export: Select All on Academic Year / Semester, Academic Year as a
+    // dropdown — the same controls as Reports.
+    (function () {
+        const m = document.getElementById('roomSchedExpModal');
+        if (!m) return;
+        if (window.SelectAll) SelectAll.initAll(m);
+        if (window.MultiDD) MultiDD.initAll(m);
+    })();
+</script>
 {% endblock %}

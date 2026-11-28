@@ -55,11 +55,18 @@
 
     function refresh(wrap) {
         var list = wrap._mddList, out = wrap.querySelector('.mdd-value'), cnt = wrap.querySelector('.mdd-count');
+        var shown = items(list).filter(function (it) { return it.style.display !== 'none'; });
         var chosen = items(list).filter(function (it) { return it.querySelector('input[type=checkbox]').checked; })
                                 .map(labelOf);
         if (!chosen.length) {
             out.textContent = wrap._mddPlaceholder; out.classList.add('placeholder'); out.title = '';
             cnt.style.display = 'none';
+        } else if (shown.length > 1 && chosen.length === shown.length) {
+            // Every item ticked (e.g. the group's Select All): say so instead of listing them.
+            out.textContent = /^all\b/i.test(wrap._mddPlaceholder) ? wrap._mddPlaceholder : 'All selected';
+            out.title = chosen.join('\n');
+            out.classList.remove('placeholder');
+            cnt.textContent = chosen.length; cnt.style.display = '';
         } else {
             out.textContent = chosen.length <= 2 ? chosen.join(', ') : chosen.slice(0, 2).join(', ') + ' +' + (chosen.length - 2) + ' more';
             out.title = chosen.join('\n');

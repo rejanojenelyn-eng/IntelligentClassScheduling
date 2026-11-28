@@ -37,6 +37,14 @@
             const cb = document.querySelector(`.se-yl-cb[value="${CSS.escape(active.yl)}"]`);
             if (cb) { cb.checked = true; appliedAny = true; }
         }
+        // Program / Year Level not narrowed by the page start with Select All on (= all),
+        // like Reports; Academic Year / Semester start empty (pick them).
+        ['.se-prog-cb', '.se-yl-cb'].forEach(sel => {
+            if (!document.querySelector(sel + ':checked'))
+                document.querySelectorAll(sel).forEach(cb => { cb.checked = true; });
+        });
+        if (window.SelectAll) SelectAll.refreshAll();
+        if (window.MultiDD) MultiDD.refreshAll();
 
 
         FMTS.forEach(f => {
@@ -91,14 +99,12 @@
             item.style.display = match ? '' : 'none';
         });
     };
-    window.seSelectAllProgs = (checked) => {
-        document.querySelectorAll('.se-prog-item:not([style*="display: none"]) .se-prog-cb').forEach(cb => cb.checked = checked);
-        seUpdateCount();
-    };
-    window.seSelectAllYL = (checked) => {
-        document.querySelectorAll('.se-yl-cb').forEach(cb => cb.checked = checked);
-        seUpdateCount();
-    };
+    /* Select All on each group is the shared select_all.js checkbox (the old Select All /
+       Clear All buttons). Program / Year Level with every box ticked = all (sent as []). */
+    function _vals(sel) {
+        return window.SelectAll ? SelectAll.values(sel)
+                                : [...document.querySelectorAll(sel + ':checked')].map(c => c.value);
+    }
 
 
     /* ── Get filters ── */
@@ -106,8 +112,8 @@
         return {
             ay_ids:      [...document.querySelectorAll('.se-ay-cb:checked')].map(c => c.value),
             sem_types:   [...document.querySelectorAll('.se-sem-cb:checked')].map(c => c.value),
-            programs:    [...document.querySelectorAll('.se-prog-cb:checked')].map(c => c.value),
-            year_levels: [...document.querySelectorAll('.se-yl-cb:checked')].map(c => parseInt(c.value))
+            programs:    _vals('.se-prog-cb'),
+            year_levels: _vals('.se-yl-cb').map(v => parseInt(v))
         };
     }
 
@@ -188,7 +194,7 @@
     /* ── Auto-generate filename ── */
     function _genFilename() {
         const sems = [...document.querySelectorAll('.se-sem-cb:checked')].map(c => ({'A':'1stSem','B':'2ndSem','C':'Summer'})[c.value] || c.value);
-        const progs = [...document.querySelectorAll('.se-prog-cb:checked')].map(c => c.value);
+        const progs = _vals('.se-prog-cb');
         const ayCbs = [...document.querySelectorAll('.se-ay-cb:checked')];
         let ayLbl = '';
         if (ayCbs.length === 1) {
@@ -271,6 +277,17 @@
         } finally {
             loadEl.classList.remove('active');
         }
+    }
+
+
+    /* Select All on every checkbox group, and Academic Year as a dropdown — the same
+       controls as Reports (needs select_all.js + multi_dropdown.js loaded first). */
+    const _seModalEl = document.getElementById('seModal');
+    if (_seModalEl) {
+        if (window.SelectAll) SelectAll.initAll(_seModalEl);
+        if (window.MultiDD) MultiDD.initAll(_seModalEl);
+        // A Select All click changes many boxes at once: recount once for all of them.
+        _seModalEl.addEventListener('change', e => { if (e.target.classList.contains('sa-cb')) seUpdateCount(); });
     }
 })();
 
