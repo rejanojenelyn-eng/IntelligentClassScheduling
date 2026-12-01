@@ -1,5 +1,5 @@
 .schedule-page-container { padding: 18px 32px 28px; background-color: #fff; }
-.section-header-text { color: #630100; font-weight: 900; font-size: 1.5rem; margin-bottom: 15px; letter-spacing: 0.5px; }
+.section-header-text { color: #800000; font-weight: 900; font-size: 1.5rem; margin-bottom: 15px; letter-spacing: 0.5px; }
 
 /* =====================================================
    IMPORT NOTIFICATION POPUP
@@ -64,13 +64,13 @@
     border-radius: 4px;
     transition: color 0.15s, background 0.15s;
 }
-.notif-close-btn:hover { color: #630100; background: rgba(99,1,0,0.08); }
+.notif-close-btn:hover { color: #600000; background: rgba(96,0,0,0.08); }
 
 /* =====================================================
    1. SCHEDULE STATUS — MAROON BAR
    ===================================================== */
 .filter-bar-maroon {
-    background-color: #630100;
+    background-color: #800000;
     padding: 10px 16px;
     border-radius: 4px 4px 0 0;
     display: flex;
@@ -92,7 +92,7 @@
     cursor: pointer;
     min-width: 120px;
 }
-.filter-unit select option { background: #630100; color: white; }
+.filter-unit select option { background: #800000; color: white; }
 
 .filter-bar-right-controls { display: flex; align-items: center; gap: 10px; }
 
@@ -117,7 +117,7 @@
 .btn-export-white {
     background: white;
     border: none;
-    color: #630100;
+    color: #800000;
     padding: 6px 16px;
     border-radius: 4px;
     font-size: 0.75rem;
@@ -142,7 +142,7 @@
 .schedule-list-scroll::-webkit-scrollbar { width: 6px; }
 .schedule-list-scroll::-webkit-scrollbar-track { background: #f5f5f5; border-radius: 8px; }
 .schedule-list-scroll::-webkit-scrollbar-thumb { background: #c0a0a0; border-radius: 8px; }
-.schedule-list-scroll::-webkit-scrollbar-thumb:hover { background: #800000; }
+.schedule-list-scroll::-webkit-scrollbar-thumb:hover { background: #600000; }
 
 .status-monitor-table {
     width: 100%;
@@ -153,7 +153,7 @@
 .status-monitor-table thead tr { background-color: #f8eaea; }
 .status-monitor-table thead { position: sticky; top: 0; z-index: 1; }
 .status-monitor-table th {
-    color: #630100;
+    color: #800000;
     padding: 11px 16px;
     font-weight: 900;
     font-size: 0.82rem;
@@ -187,8 +187,8 @@
 
 .btn-white-maroon {
     background: white;
-    border: 1.5px solid #630100;
-    color: #630100;
+    border: 1.5px solid #800000;
+    color: #800000;
     padding: 8px 18px;
     border-radius: 5px;
     font-size: 0.78rem;
@@ -203,7 +203,7 @@
 .btn-white-maroon:hover { background: #fdf0f0; }
 
 .btn-maroon-solid {
-    background: #630100;
+    background: #800000;
     border: none;
     color: white;
     padding: 9px 20px;
@@ -217,7 +217,7 @@
     text-decoration: none;
     transition: background 0.15s;
 }
-.btn-maroon-solid:hover { background: #440000; }
+.btn-maroon-solid:hover { background: #600000; }
 .btn-maroon-solid i { font-size: 0.85rem; }
 
 /* =====================================================
@@ -254,7 +254,7 @@
     border-right: 1px solid #ddd;
 }
 .import-schedule-btn {
-    background: #630100;
+    background: #800000;
     color: white;
     border: none;
     height: 100%;
@@ -267,13 +267,13 @@
     gap: 6px;
     transition: background 0.15s;
 }
-.import-schedule-btn:hover { background: #440000; }
+.import-schedule-btn:hover { background: #600000; }
 
 /* =====================================================
    5. MINIMALISTIC FILTER BAR (SUBJECT OFFERINGS)
    ===================================================== */
 .filter-bar-minimal {
-    background-color: #630100;
+    background-color: #800000;
     padding: 12px 20px;
     border-radius: 4px;
     display: flex;
@@ -293,7 +293,7 @@
     width: 240px;
     gap: 8px;
 }
-.search-pill i { color: #630100; font-size: 0.85rem; }
+.search-pill i { color: #800000; font-size: 0.85rem; }
 .search-pill input { border: none; outline: none; width: 100%; font-size: 0.82rem; background: transparent; }
 
 .filter-controls { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
@@ -317,7 +317,7 @@
     min-width: 100px;
     cursor: pointer;
 }
-.control-unit select option { background: #630100; color: white; }
+.control-unit select option { background: #800000; color: white; }
 #view_prog { min-width: 180px; }
 
 /* =====================================================
@@ -339,8 +339,8 @@
    .toggle-btn, and an unscoped rule turned it into a boxed button on this page. */
 .view-toggles .toggle-btn {
     background: #fff;
-    border: 1.5px solid #630100;
-    color: #630100;
+    border: 1.5px solid #800000;
+    color: #800000;
     padding: 5px 14px;
     border-radius: 3px;
     font-size: 0.72rem;
@@ -354,18 +354,18 @@
     white-space: nowrap;
     opacity: 1;   /* style.css .toggle-btn (the hamburger) fades it to .85 */
 }
-.view-toggles .toggle-btn:hover { background: rgba(99,1,0,.06); }
+.view-toggles .toggle-btn:hover { background: rgba(96,0,0,.06); }
 .view-toggles .toggle-btn.active {
-    background: #630100;
-    border-color: #630100;
+    background: #800000;
+    border-color: #800000;
     color: #fff;
 }
 
 /* ── Action buttons (Import Schedule / Export Schedule) ── */
 .cs-action-btn {
-    background: #630100;
+    background: #800000;
     color: #fff;
-    border: 1.5px solid #630100;
+    border: 1.5px solid #800000;
     padding: 5px 14px;
     border-radius: 3px;
     font-size: 0.72rem;
@@ -378,7 +378,7 @@
     transition: background 0.15s, border-color 0.15s;
     white-space: nowrap;
 }
-.cs-action-btn:hover { background: #440000; border-color: #440000; }
+.cs-action-btn:hover { background: #600000; border-color: #600000; }
 
 .right-controls-row {
     display: flex;
@@ -403,7 +403,7 @@
     gap: 6px;
     transition: all 0.15s;
 }
-.btn-sort-ascending:hover { border-color: #630100; color: #630100; }
+.btn-sort-ascending:hover { border-color: #600000; color: #600000; }
 
 /* Table-view sort buttons */
 .btn-sort-tbl {
@@ -420,12 +420,12 @@
     gap: 5px;
     transition: all 0.15s;
 }
-.btn-sort-tbl:hover, .btn-sort-tbl.active { border-color: #630100; color: #630100; background: rgba(99,1,0,0.06); }
+.btn-sort-tbl:hover, .btn-sort-tbl.active { border-color: #600000; color: #600000; background: rgba(96,0,0,0.06); }
 
 .btn-export-outline-dark {
     background: transparent;
-    border: 1.5px solid #630100;
-    color: #630100;
+    border: 1.5px solid #800000;
+    color: #800000;
     padding: 6px 14px;
     border-radius: 5px;
     font-size: 0.75rem;
@@ -451,7 +451,7 @@
 }
 
 .grid-card-header {
-    background: #630100;
+    background: #800000;
     color: white;
     padding: 10px 20px;
     text-align: center;
@@ -485,7 +485,7 @@
 /* TIME column */
 .timetable-grid .time-header,
 .timetable-grid .time-cell {
-    background: #630100 !important;
+    background: #800000 !important;
     color: white !important;
     font-weight: 900;
     text-align: center;
@@ -496,7 +496,7 @@
 
 /* Day header cells */
 .timetable-grid thead tr th {
-    background: #440000;
+    background: #800000;
     color: white;
     padding: 10px 6px;
     font-size: 0.78rem;
@@ -506,7 +506,7 @@
     letter-spacing: 0.5px;
 }
 .timetable-grid thead tr th.time-header {
-    background: #630100;
+    background: #800000;
     border: 1px solid rgba(255,255,255,0.15);
 }
 
@@ -720,7 +720,7 @@
     border-radius: 6px;
     border: none;
     background: #e8b4b4;
-    color: #630100;
+    color: #800000;
     font-weight: 800;
     font-size: 0.68rem;
     letter-spacing: 0.8px;
@@ -765,7 +765,7 @@
     overflow:hidden; box-shadow: 0 12px 30px rgba(0,0,0,0.25);
 }
 .import-modal-header {
-    background:#630100; color:white; padding:14px 20px;
+    background:#800000; color:white; padding:14px 20px;
     display:flex; justify-content:space-between; align-items:center;
 }
 .import-modal-header h3 { font-size: 1rem; font-weight: 800; margin: 0; }
@@ -777,7 +777,7 @@
 
 .modal-body { padding: 28px; display:flex; flex-direction:column; gap:22px; }
 .form-section h4 {
-    color: #630100; font-size: 0.9rem; border-bottom: 1.5px solid #f0e0e0;
+    color: #800000; font-size: 0.9rem; border-bottom: 1.5px solid #f0e0e0;
     padding-bottom: 6px; margin-bottom: 14px; font-weight: 800;
 }
 .form-row { display: flex; gap: 18px; }
@@ -787,7 +787,7 @@
     padding: 8px 10px; border: 1.5px solid #ddd; border-radius: 4px;
     background: #f9f9f9; font-size: 0.82rem; transition: border-color 0.15s;
 }
-.form-group select:focus { border-color: #630100; outline: none; }
+.form-group select:focus { border-color: #800000; outline: none; }
 
 .format-hint {
     background: #f7f7f7; padding: 12px 14px; border: 1px solid #e8e8e8;
@@ -798,15 +798,15 @@
     border: 2px dashed #c0a0a0; padding: 22px; text-align: center;
     background: #fff8f8; border-radius: 6px; transition: border-color 0.15s;
 }
-.upload-zone:hover { border-color: #630100; }
+.upload-zone:hover { border-color: #600000; }
 .upload-zone input { font-size: 0.82rem; }
 
 .btn-confirm-import {
-    background:#630100; color:white; border:none; width:100%; padding:13px;
+    background:#800000; color:white; border:none; width:100%; padding:13px;
     border-radius:5px; font-weight:800; cursor:pointer; font-size: 0.95rem;
     margin-top: 6px; transition: background 0.15s; letter-spacing: 0.3px;
 }
-.btn-confirm-import:hover { background: #440000; }
+.btn-confirm-import:hover { background: #600000; }
 
 /* =====================================================
    10. TIMETABLE WRAPPER (for absolutely positioned pills)
@@ -830,7 +830,7 @@
    sideways on narrow screens rather than squeezing columns. */
 #tableViewWrapper.table-wrapper { background: #fff; }
 .schedule-table { width: 100%; min-width: 1180px; border-collapse: collapse; font-size: 0.8rem; }
-.schedule-table thead { background: #4b0a0a; color: #fff; position: sticky; top: 0; z-index: 2; }
+.schedule-table thead { background: #800000; color: #fff; position: sticky; top: 0; z-index: 2; }
 .schedule-table th {
     padding: 11px 7px; font-weight: 700; font-size: 0.66rem; letter-spacing: .6px;
     text-transform: uppercase; text-align: center; white-space: nowrap;
@@ -861,10 +861,10 @@
 }
 .schedule-table td:last-child { border-right: none; }
 .schedule-table td.td-instructor { text-align: left; padding-left: 16px; font-weight: 600; }
-.schedule-table td.td-code  { font-weight: 800; color: #630100; font-size: .82rem; letter-spacing: .2px; }
+.schedule-table td.td-code  { font-weight: 800; color: #800000; font-size: .82rem; letter-spacing: .2px; }
 .schedule-table td.td-desc  { text-align: left; padding-left: 10px; font-weight: 500; }
-.schedule-table td.td-units { font-weight: 800; color: #630100; }
-.schedule-table td.td-days  { font-weight: 700; color: #630100; font-size: .78rem; }
+.schedule-table td.td-units { font-weight: 800; color: #800000; }
+.schedule-table td.td-days  { font-weight: 700; color: #800000; font-size: .78rem; }
 .schedule-table td.td-time  { font-size: .77rem; font-weight: 600; }
 .schedule-table td.td-room  { font-weight: 600; }
 .schedule-table tr.sis-total-row td { background: #f5e6e6; border-top: 2px solid #800000; font-weight: 700; color: #2c0000; }
@@ -880,7 +880,7 @@
 
 /* Table header — dark maroon matching reference */
 .offerings-list-table thead tr {
-    background-color: #630100;
+    background-color: #800000;
 }
 .offerings-list-table thead th {
     color: white;
@@ -975,7 +975,7 @@
 /* Subject code — maroon bold */
 .offerings-list-table tbody td.td-code {
     font-weight: 800;
-    color: #630100;
+    color: #800000;
     font-size: 0.76rem;
     letter-spacing: 0.2px;
 }
@@ -991,7 +991,7 @@
 .offerings-list-table tbody td.td-days {
     font-weight: 800;
     font-size: 0.74rem;
-    color: #630100;
+    color: #800000;
     white-space: pre-line;
     line-height: 1.4;
 }
@@ -1090,7 +1090,7 @@
 .cs-title {
     font-size: 1.75rem;
     font-weight: 900;
-    color: #630100;
+    color: #800000;
     letter-spacing: 1.5px;
     text-transform: uppercase;
     margin: 0 0 4px;
@@ -1110,7 +1110,7 @@
    13. FILTER CONTROLS BOX
    ===================================================== */
 .cs-filter-box {
-    background: #630100;
+    background: #800000;
     border-radius: 4px;
     overflow: visible;
     margin-bottom: 8px;
@@ -1118,6 +1118,7 @@
 }
 
 .cs-filter-box-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 7px 18px 5px;
     border-bottom: 1px solid rgba(255,255,255,0.15);
 }
@@ -1185,7 +1186,7 @@
 }
 
 .cs-filter-unit select option {
-    background: #630100;
+    background: #800000;
     color: white;
 }
 
@@ -1238,7 +1239,7 @@
     left: 0;
     width: 420px;
     background: white;
-    border: 1px solid #630100;
+    border: 1px solid #800000;
     border-radius: 4px;
     box-shadow: 0 6px 18px rgba(0,0,0,0.25);
     z-index: 500;
@@ -1263,7 +1264,7 @@
     color: #333;
     outline: none;
 }
-.prog-search-input:focus { border-color: #630100; }
+.prog-search-input:focus { border-color: #800000; }
 .prog-search-input::placeholder { color: #bbb; font-style: italic; }
 .prog-search-list { max-height: 220px; overflow-y: auto; }
 .prog-search-option {
@@ -1276,8 +1277,8 @@
     line-height: 1.35;
 }
 .prog-search-option:last-child { border-bottom: none; }
-.prog-search-option:hover { background: #fff8f0; color: #630100; }
-.prog-search-option strong { color: #630100; font-weight: 900; }
+.prog-search-option:hover { background: #fff8f0; color: #600000; }
+.prog-search-option strong { color: #800000; font-weight: 900; }
 
 .cs-filter-right {
     margin-left: auto;

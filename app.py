@@ -1116,6 +1116,13 @@ PUBLIC_ENDPOINTS = frozenset(_SESSION_PUBLIC_ENDPOINTS + (
 ))
 
 ROLE_ADMIN, ROLE_ACAD_HEAD, ROLE_FACULTY = 'Admin', 'Academic Head', 'Faculty'
+# Program Coordinator: a faculty member (all the Faculty pages, for their own load) who
+# also helps the Academic Head by watching the schedules being built — the view-only
+# Schedule Monitor. Schedule data is read like the Academic Head's (Drafts included); every
+# save / approve / delete / assign endpoint stays Academic Head only.
+ROLE_PROG_COORD = 'Program Coordinator'
+FACULTY_ROLES = (ROLE_FACULTY, ROLE_PROG_COORD)          # may use the Faculty pages
+SCHEDULE_VIEW_ROLES = (ROLE_ADMIN, ROLE_ACAD_HEAD, ROLE_PROG_COORD)   # read-only schedule data
 STAFF_ROLES = (ROLE_ADMIN, ROLE_ACAD_HEAD)     # the same pair as _ROOM_ROLES / _FACSUB_ROLES
 
 
@@ -1195,7 +1202,8 @@ _CSRF_SAFE_METHODS = frozenset({'GET', 'HEAD', 'OPTIONS', 'TRACE'})
 _PAGE_EXPIRED_HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Page Expired</title>
-<style>body{font-family:Arial,sans-serif;background:#f4f4f4;color:#333;display:flex;align-items:center;
+<link rel="stylesheet" href="/static/css/fonts.css">
+<style>body{font-family:'Montserrat',Arial,sans-serif;background:#f4f4f4;color:#333;display:flex;align-items:center;
 justify-content:center;min-height:100vh;margin:0}.box{background:#fff;padding:32px 36px;border-radius:10px;
 max-width:440px;box-shadow:0 4px 14px rgba(0,0,0,.08);text-align:center}h1{color:#800000;font-size:22px}
 a{display:inline-block;margin-top:14px;background:#800000;color:#fff;padding:10px 18px;border-radius:6px;
@@ -1467,7 +1475,8 @@ def _unhandled_error(e):
 _ERROR_HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Something went wrong</title>
-<style>body{font-family:Arial,sans-serif;background:#f4f4f4;color:#333;display:flex;align-items:center;
+<link rel="stylesheet" href="/static/css/fonts.css">
+<style>body{font-family:'Montserrat',Arial,sans-serif;background:#f4f4f4;color:#333;display:flex;align-items:center;
 justify-content:center;min-height:100vh;margin:0}.box{background:#fff;padding:32px 36px;border-radius:10px;
 max-width:440px;box-shadow:0 4px 14px rgba(0,0,0,.08);text-align:center}h1{color:#800000;font-size:22px}
 a{display:inline-block;margin-top:14px;background:#800000;color:#fff;padding:10px 18px;border-radius:6px;
@@ -2109,7 +2118,7 @@ def _live_bump(resp):
 
 
 @app.route('/api/live/schedule_rev')
-@roles_required(*STAFF_ROLES)   # only Admin / Academic Head schedule pages use live updates
+@roles_required(*SCHEDULE_VIEW_ROLES)   # only Admin / Academic Head schedule pages use live updates
 def api_live_schedule_rev():
     """{rev, mine, by, action, scope, at}. mine = the last change came from the asking page
     itself (its own save), so it must not refresh itself or say 'changed by someone'."""
@@ -2648,7 +2657,7 @@ def login():
             return redirect(url_for('admin_dashboard'))
         elif db_role == 'Academic Head':
             return redirect(url_for('academic_my_dashboard'))
-        elif db_role == 'Faculty':
+        elif db_role in FACULTY_ROLES:
             return redirect(url_for('faculty_dashboard'))
         flash("Your account does not have an assigned dashboard.")
         return redirect(url_for('login'))
@@ -2683,7 +2692,7 @@ def login():
 
 def _dashboard_url_for_role(role):
     return {'Admin': 'admin_dashboard', 'Academic Head': 'academic_my_dashboard',
-            'Faculty': 'faculty_dashboard'}.get(role, 'login')
+            'Faculty': 'faculty_dashboard', ROLE_PROG_COORD: 'faculty_dashboard'}.get(role, 'login')
 
 _FP_STEPS = [('request', 'Employee Number', None), ('verify', 'Verify Code', None),
              ('reset', 'New Password', None)]
@@ -8633,7 +8642,7 @@ def _attach_upcoming_changes(rows):
 
 
 @app.route('/api/get_offerings_schedule')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def get_offerings_schedule():
     import re
     prog          = request.args.get('program')
@@ -9123,7 +9132,8 @@ def get_offerings_schedule():
         combined = norm_timed + hist_extra + norm_untimed_fallback
         # Manual Editor Program View (include_bridging=1): a Regular section also shows its
         # Bridging section's class times as read-only blocks — those times are kept free for
-        # the section's bridging students. Opt-in, so the Schedule page and every export
+        # the section's bridging students — and a Bridging section shows its Regular
+        # sections' classes the same way. Opt-in, so the Schedule page and every export
         # keep listing only the section's own classes.
         if (request.args.get('include_bridging') == '1' and section_id
                 and version_status == 'active' and not is_past_sem):
@@ -9137,6 +9147,19 @@ def get_offerings_schedule():
                     'status': b['bridging_status'], 'sectionname': b['bridging_section'],
                     'section_id': b['bridging_section_id'],
                     'bridging_reserved': True, 'bridging_section': b['bridging_section'],
+                })
+            # The reverse, for a Bridging section: its Regular sections' classes (which its
+            # bridging students attend) as read-only reference blocks — display only.
+            for g in bridging_reserve.regular_sessions(section_id, sem, ay):
+                combined.append({
+                    'subjectcode': g['subjectcode'], 'subjectname': g['subjectname'],
+                    'instructor': g['instructor'], 'faculty_id': g['faculty_id'],
+                    'roomname': g['roomname'], 'daydesc': g['daydesc'],
+                    'start_time': g['start_tv'].strftime('%H:%M') if g['start_tv'] else None,
+                    'end_time': g['end_tv'].strftime('%H:%M') if g['end_tv'] else None,
+                    'status': g['regular_status'], 'sectionname': g['regular_section'],
+                    'section_id': g['regular_section_id'],
+                    'regular_reference': True, 'regular_section': g['regular_section'],
                 })
         print(f"[DEBUG] combined={len(combined)} norm_timed={len(norm_timed)} hist_extra={len(hist_extra)} untimed_fb={len(norm_untimed_fallback)}")
         for c in combined[:3]:
@@ -9569,9 +9592,13 @@ def _sch_exp_fetch(cur, ay_ids, sem_types, programs, year_levels, merge=True, pu
     hist_rows = cur.fetchall()
 
     current_rows = norm_rows + local_rows
-    norm_with_time = {r['SubjectCode'] for r in current_rows if r['Time']}
+    # History is the fallback for its OWN term only: a subject scheduled in AY 2026-2027
+    # must not hide that subject's recorded 2022-2023 offering when several Academic Years /
+    # Semesters are exported together (the old subject-code-only key blanked whole terms).
+    norm_with_time = {(r['SubjectCode'], r['AcademicYear'], r['SemesterType']) for r in current_rows if r['Time']}
     norm_timed     = [r for r in current_rows if r['Time']]
-    hist_extra     = [r for r in hist_rows if r['SubjectCode'] not in norm_with_time]
+    hist_extra     = [r for r in hist_rows
+                      if (r['SubjectCode'], r['AcademicYear'], r['SemesterType']) not in norm_with_time]
     # A current row with no day/time yet gives way only to history of the SAME term — with
     # no Academic Year filter, history of other years must not hide this term's subject.
     hist_terms     = {(r['SubjectCode'], r['AcademicYear'], r['SemesterType']) for r in hist_rows}
@@ -9649,6 +9676,11 @@ def _sch_unscheduled_rows(cur, ay_ids, sem_types, programs, year_levels, rows, t
         if r.get('SectionID') is not None:
             have.add(('id', str(r['SectionID'])) + _k(code, r.get('AcademicYear'), r.get('SemesterType')))
         have.add(('name',) + _k(r.get('Section'), code, r.get('AcademicYear'), r.get('SemesterType')))
+        if r.get('SectionID') is None and not r.get('Section'):
+            # A recorded (historical) offering with no section: it still covers the
+            # subject for its program + year level that term, so no blank duplicate.
+            prog = re.sub(r'\s+\d+$', '', str(r.get('Program') or ''))
+            have.add(('prog',) + _k(prog, r.get('YearLevel'), code, r.get('AcademicYear'), r.get('SemesterType')))
 
     sem_order = {'A': 0, 'B': 1, 'C': 2}
     cache, out = {}, []
@@ -9675,6 +9707,8 @@ def _sch_unscheduled_rows(cur, ay_ids, sem_types, programs, year_levels, rows, t
             if (('id', str(t['sectionid'])) + _k(s['code'], t['ay_label'], t['semestertype'])) in have:
                 continue
             if (('name',) + _k(t['sectionname'], s['code'], t['ay_label'], t['semestertype'])) in have:
+                continue
+            if (('prog',) + _k(t['programcode'], t['yearlevel'], s['code'], t['ay_label'], t['semestertype'])) in have:
                 continue
             out.append({
                 'Instructor': tba, 'SubjectCode': s['code'], 'SubjectName': s['subjectname'],
@@ -10388,7 +10422,7 @@ def faculty_schedule_export_count():
     """Row / program count for the Faculty Class Schedule export dialog — same
     as /academic/schedule/export/count, but always the active term and only
     Published schedules (what the Faculty page shows)."""
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return jsonify({'error': 'Unauthorized'}), 403
     data = request.get_json(silent=True) or {}
     try:
@@ -10424,7 +10458,7 @@ def faculty_schedule_export():
         → one .zip), always the active term and Published schedules only.
       • {format, program, year_level, section_id | emp_num, layout, filename}
         — single format narrowed to one section / instructor (kept working)."""
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return jsonify({'error': 'Unauthorized'}), 403
     data    = request.get_json(silent=True) or {}
     if isinstance(data.get('formats'), list):
@@ -10705,7 +10739,7 @@ def _sch_gen_xlsx(rows, groups, sem_label='All Semesters', ay_label='', prog_nam
     ws.title = 'Subject Offerings'
     ws.sheet_view.showGridLines = False
 
-    MAROON = PatternFill('solid', fgColor='7A0100')
+    MAROON = PatternFill('solid', fgColor='800000')
     thin   = Side(style='thin', color='000000')
     brd    = Border(left=thin, right=thin, top=thin, bottom=thin)
     title_font  = Font(bold=True, size=12)
@@ -11053,7 +11087,7 @@ def _sch_gen_docx(rows, groups, sem_label='All Semesters', ay_label='', prog_nam
         camp = doc.add_table(rows=1, cols=1)
         camp.alignment = WD_TABLE_ALIGNMENT.CENTER
         _cell_text(camp.rows[0].cells[0], 'LOPEZ, QUEZON CAMPUS', bold=True, sz=11,
-                   fill='7A0100', align=WD_ALIGN_PARAGRAPH.CENTER, color=RGBColor(0xFF, 0xFF, 0xFF))
+                   fill='800000', align=WD_ALIGN_PARAGRAPH.CENTER, color=RGBColor(0xFF, 0xFF, 0xFF))
         doc.add_paragraph()
 
         # No forced page break per program here — Word already paginates a
@@ -11142,7 +11176,7 @@ def _sch_gen_pdf(rows, groups, sem_label='All Semesters', ay_label='', prog_name
 
     BLACK  = colors.black
     WHITE  = colors.white
-    MAROON = colors.HexColor('#7A0100')
+    MAROON = colors.HexColor('#800000')
 
     styles = getSampleStyleSheet()
     h1 = ParagraphStyle('H1', parent=styles['Heading1'], textColor=BLACK, fontSize=14, spaceAfter=2, alignment=TA_CENTER)
@@ -11269,7 +11303,7 @@ def _sch_gen_xlsx_calendar(rows, groups, sem_label='All Semesters', ay_label='',
     ws.title = 'Weekly Timetable'
     ws.sheet_view.showGridLines = False
 
-    MAROON = PatternFill('solid', fgColor='7A0100')
+    MAROON = PatternFill('solid', fgColor='800000')
     thin   = Side(style='thin', color='000000')
     brd    = Border(left=thin, right=thin, top=thin, bottom=thin)
     title_font  = Font(bold=True, size=12)
@@ -11487,7 +11521,7 @@ def _sch_gen_docx_calendar(rows, groups, sem_label='All Semesters', ay_label='',
         camp = doc.add_table(rows=1, cols=1)
         camp.alignment = WD_TABLE_ALIGNMENT.CENTER
         _cell_lines(camp.rows[0].cells[0], ['LOPEZ, QUEZON CAMPUS'], bold=True, sz=9,
-                    fill='7A0100', color=RGBColor(0xFF, 0xFF, 0xFF))
+                    fill='800000', color=RGBColor(0xFF, 0xFF, 0xFF))
 
         first_prog = True
         for prog, ylmap in period_groups.items():
@@ -11607,7 +11641,7 @@ def _sch_gen_pdf_calendar(rows, groups, sem_label='All Semesters', ay_label='', 
 
     BLACK  = colors.black
     WHITE  = colors.white
-    MAROON = colors.HexColor('#7A0100')
+    MAROON = colors.HexColor('#800000')
 
     styles = getSampleStyleSheet()
     h1 = ParagraphStyle('H1', parent=styles['Heading1'], textColor=BLACK, fontSize=12, spaceAfter=1, alignment=TA_CENTER)
@@ -11763,12 +11797,13 @@ def _room_report_fetch(cur, ay_ids, sem_types, building_id, room_type, room_id):
         where.append(f"sem.academicyearid IN ({','.join(['%s']*len(ay_ids))})"); p.extend(ay_ids)
     if sem_types:
         where.append(f"sem.semestertype IN ({','.join(['%s']*len(sem_types))})"); p.extend(sem_types)
-    if building_id:
-        where.append("b.buildingid = %s"); p.append(int(building_id))
+    bids, rids = _rpt_ids(building_id), _rpt_ids(room_id)       # each may hold several
+    if bids:
+        where.append(f"b.buildingid IN ({','.join(['%s']*len(bids))})"); p.extend(int(b) for b in bids)
     if room_type:
         where.append("r.roomtype = %s"); p.append(room_type)
-    if room_id:
-        where.append("r.roomid = %s"); p.append(int(room_id))
+    if rids:
+        where.append(f"r.roomid IN ({','.join(['%s']*len(rids))})"); p.extend(int(r) for r in rids)
 
     cur.execute("WITH " + faculty_load.EFFECTIVE_SESSIONS_CTE + f"""
         SELECT
@@ -11825,12 +11860,13 @@ def _room_report_fetch_historical(cur, ay_ids, sem_types, building_id, room_type
         where.append(f"sem.semestertype IN ({','.join(['%s']*len(sem_types))})"); p.extend(sem_types)
     if live_semesters:
         where.append(f"hd.semesterid NOT IN ({','.join(['%s']*len(live_semesters))})"); p.extend(live_semesters)
-    if building_id:
-        where.append("b.buildingid = %s"); p.append(int(building_id))
+    bids, rids = _rpt_ids(building_id), _rpt_ids(room_id)       # each may hold several
+    if bids:
+        where.append(f"b.buildingid IN ({','.join(['%s']*len(bids))})"); p.extend(int(b) for b in bids)
     if room_type:
         where.append("r.roomtype = %s"); p.append(room_type)
-    if room_id:
-        where.append("r.roomid = %s"); p.append(int(room_id))
+    if rids:
+        where.append(f"r.roomid IN ({','.join(['%s']*len(rids))})"); p.extend(int(r) for r in rids)
 
     cur.execute(f"""
         SELECT
@@ -11966,7 +12002,7 @@ def _room_report_gen_xlsx(groups, sem_label='All Semesters', ay_label=''):
     ws.title = 'Room Schedule'
     ws.sheet_view.showGridLines = False
 
-    MAROON = PatternFill('solid', fgColor='7A0100')
+    MAROON = PatternFill('solid', fgColor='800000')
     GRAY   = PatternFill('solid', fgColor='E4E4E4')
     thin   = Side(style='thin', color='000000')
     brd    = Border(left=thin, right=thin, top=thin, bottom=thin)
@@ -12098,7 +12134,7 @@ def _room_report_gen_docx(groups, sem_label='All Semesters', ay_label=''):
         camp = doc.add_table(rows=1, cols=1)
         camp.alignment = WD_TABLE_ALIGNMENT.CENTER
         _cell_text(camp.rows[0].cells[0], 'LOPEZ, QUEZON CAMPUS', bold=True, sz=11,
-                   fill='7A0100', align=WD_ALIGN_PARAGRAPH.CENTER, color=RGBColor(0xFF, 0xFF, 0xFF))
+                   fill='800000', align=WD_ALIGN_PARAGRAPH.CENTER, color=RGBColor(0xFF, 0xFF, 0xFF))
         doc.add_paragraph()
 
         # No forced page break per building — some buildings have only a room or
@@ -12163,7 +12199,7 @@ def _room_report_gen_pdf(groups, sem_label='All Semesters', ay_label=''):
 
     BLACK  = colors.black
     WHITE  = colors.white
-    MAROON = colors.HexColor('#7A0100')
+    MAROON = colors.HexColor('#800000')
     GRAY   = colors.HexColor('#E4E4E4')
 
     styles = getSampleStyleSheet()
@@ -12299,7 +12335,7 @@ def _room_report_gen_xlsx_calendar(groups, sem_label='All Semesters', ay_label='
     ws.title = 'Room Schedule (Calendar)'
     ws.sheet_view.showGridLines = False
 
-    MAROON = PatternFill('solid', fgColor='7A0100')
+    MAROON = PatternFill('solid', fgColor='800000')
     GRAY   = PatternFill('solid', fgColor='E4E4E4')
     thin   = Side(style='thin', color='000000')
     brd    = Border(left=thin, right=thin, top=thin, bottom=thin)
@@ -12476,7 +12512,7 @@ def _room_report_gen_docx_calendar(groups, sem_label='All Semesters', ay_label='
         camp = doc.add_table(rows=1, cols=1)
         camp.alignment = WD_TABLE_ALIGNMENT.CENTER
         _cell_lines(camp.rows[0].cells[0], ['LOPEZ, QUEZON CAMPUS'], bold=True, sz=9,
-                    fill='7A0100', color=RGBColor(0xFF, 0xFF, 0xFF))
+                    fill='800000', color=RGBColor(0xFF, 0xFF, 0xFF))
 
         # No forced page break per building/room — see the Table layout generator
         # above for why (many nearly-blank pages otherwise).
@@ -12582,7 +12618,7 @@ def _room_report_gen_pdf_calendar(groups, sem_label='All Semesters', ay_label=''
 
     BLACK  = colors.black
     WHITE  = colors.white
-    MAROON = colors.HexColor('#7A0100')
+    MAROON = colors.HexColor('#800000')
     GRAY   = colors.HexColor('#E4E4E4')
 
     styles = getSampleStyleSheet()
@@ -12730,7 +12766,7 @@ def _room_gen_xlsx_calendar(room_groups, sem_label='All Semesters', ay_label='')
     ws.title = 'Room Schedules'
     ws.sheet_view.showGridLines = False
 
-    YELLOW = PatternFill('solid', fgColor='FFFF00')
+    YELLOW = PatternFill('solid', fgColor='FFDF00')
     thin   = Side(style='thin', color='000000')
     brd    = Border(left=thin, right=thin, top=thin, bottom=thin)
     title_font = Font(bold=True, size=12)
@@ -12887,7 +12923,7 @@ def _room_gen_docx_calendar(room_groups, sem_label='All Semesters', ay_label='')
 
     camp = doc.add_table(rows=1, cols=1)
     camp.alignment = WD_TABLE_ALIGNMENT.CENTER
-    _cell_lines(camp.rows[0].cells[0], ['LOPEZ, QUEZON CAMPUS'], bold=True, sz=9, fill='FFFF00')
+    _cell_lines(camp.rows[0].cells[0], ['LOPEZ, QUEZON CAMPUS'], bold=True, sz=9, fill='FFDF00')
 
     for room_i, room in enumerate(room_groups):
         h3 = doc.add_heading(room['name'], level=1)
@@ -12987,7 +13023,7 @@ def _room_gen_pdf_calendar(room_groups, sem_label='All Semesters', ay_label=''):
                             topMargin=1.2*cm, bottomMargin=1.2*cm)
 
     BLACK  = colors.black
-    YELLOW = colors.HexColor('#FFFF00')
+    YELLOW = colors.HexColor('#FFDF00')
 
     styles = getSampleStyleSheet()
     h1 = ParagraphStyle('H1', parent=styles['Heading1'], textColor=BLACK, fontSize=12, spaceAfter=1, alignment=TA_CENTER)
@@ -17957,8 +17993,22 @@ def manual_schedule_editor():
     # Academic Head only (TC-05-016)
     if 'loggedin' not in session or session.get('role') != 'Academic Head':
         return redirect(url_for('login'))
+    return _render_manual_editor(view_only=False)
 
-    scheduler_mode = request.args.get('scheduler', 'official')   # 'official' | 'local'
+
+@app.route('/schedule/monitor')
+@roles_required(ROLE_PROG_COORD)
+def schedule_monitor():
+    """Schedule Monitor — the Program Coordinator's view-only Manual Editor: the same Room
+    View / Program View / Faculty Load of the Official schedules (Drafts included) the
+    Academic Head is building, without the Add Schedule panel, Local Scheduler, Drafts,
+    Version History or any button that changes data. Every endpoint that saves stays
+    Academic Head only, so nothing can be changed from here even by hand."""
+    return _render_manual_editor(view_only=True)
+
+
+def _render_manual_editor(view_only=False):
+    scheduler_mode = 'official' if view_only else request.args.get('scheduler', 'official')   # 'official' | 'local'
     if scheduler_mode not in ('official', 'local'):
         scheduler_mode = 'official'
     is_acad_head = session.get('role') == 'Academic Head'
@@ -18099,6 +18149,9 @@ def manual_schedule_editor():
             day_pairs_json = json.dumps([["Monday","Thursday"],["Tuesday","Friday"],["Wednesday","Saturday"]])
 
         return render_template('academic/manualScheduleEditor.html',
+                               view_only=view_only,
+                               # The Program Coordinator keeps the Faculty sidebar (their own pages).
+                               base_layout='faculty/base_faculty.html' if view_only else 'academic/base.html',
                                shared_room_limits_json=json.dumps(_shared_rooms.limits()),
                                shared_room_flex_json=json.dumps(_shared_rooms.flex_rules()),
                                shared_subject_limits_json=json.dumps(_shared_subjects.limits()),
@@ -21410,7 +21463,7 @@ def get_room_schedule(room_id):
 
 
 @app.route('/api/rooms_occupancy_by_day')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_rooms_occupancy_by_day():
     """
     Bulk effective-room occupancy for the Manual Editor room dropdown.
@@ -21812,7 +21865,7 @@ def api_local_faculty_sessions():
 @app.route('/api/faculty/my_local_schedule')
 def api_faculty_my_local_schedule():
     """Local arrangement sessions assigned to the logged-in user (Faculty or Academic Head)."""
-    if 'loggedin' not in session or session.get('role') not in ('Faculty', 'Academic Head'):
+    if 'loggedin' not in session or session.get('role') not in (*FACULTY_ROLES, ROLE_ACAD_HEAD):
         return jsonify([])
 
     emp_num = session.get('employeenumber')
@@ -21881,7 +21934,7 @@ def api_faculty_my_local_schedule():
 
 
 @app.route('/api/manual/faculty_schedule')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_manual_faculty_schedule():
     """Faculty occupancy source for Manual/Local conflict checking.
 
@@ -22018,7 +22071,7 @@ def api_manual_faculty_schedule():
         return jsonify([]), 500
 
 @app.route('/api/get_curriculum')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_get_curriculum():
     prog  = request.args.get('program')
     ay_id = request.args.get('ay_id')
@@ -22104,7 +22157,7 @@ def api_get_curriculum():
         cur.close(); conn.close()
 
 @app.route('/api/get_existing_schedule_periods')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_get_existing_schedule_periods():
     prog = request.args.get('program')
     ay_id = request.args.get('ay_id')
@@ -22739,7 +22792,7 @@ def api_dss_suggest():
         cur.close(); conn.close()
 
 @app.route('/api/hc_config')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_hc_config():
     """Return hard-constraint settings for the manual editor frontend."""
     from database import load_scheduler_config as _lsc
@@ -22770,7 +22823,7 @@ def api_hc_config():
     })
 
 @app.route('/api/manual/subject_info')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_manual_subject_info():
     subject_code = request.args.get('subject_code', '').strip()
     if not subject_code:
@@ -22816,7 +22869,7 @@ def api_manual_subject_info():
 
 
 @app.route('/api/manual/faculty_info')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_manual_faculty_info():
     emp_num = request.args.get('emp_num', '').strip()
     subject_code = request.args.get('subject_code', '').strip()
@@ -22882,7 +22935,7 @@ def api_manual_faculty_info():
 
 
 @app.route('/api/manual/faculty_load')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_manual_faculty_load():
     try:
         return _api_manual_faculty_load_impl()
@@ -23376,7 +23429,7 @@ def _subject_load_info(cur, subjectcode):
     return dict(row) if row else {}
 
 @app.route('/api/shared_rooms')
-@roles_required(ROLE_ADMIN, ROLE_ACAD_HEAD, ROLE_FACULTY)
+@roles_required(ROLE_ADMIN, ROLE_ACAD_HEAD, *FACULTY_ROLES)
 def api_shared_room_limits():
     """{roomid: max sections at the same time} — Room Schedule pages mark shared rooms."""
     return jsonify({'success': True, 'limits': _shared_rooms.limits()})
@@ -23480,7 +23533,7 @@ def api_delete_shared_room(room_id):
 
 
 @app.route('/api/shared_subjects')
-@roles_required(ROLE_ADMIN, ROLE_ACAD_HEAD, ROLE_FACULTY)
+@roles_required(ROLE_ADMIN, ROLE_ACAD_HEAD, *FACULTY_ROLES)
 def api_shared_subject_limits():
     """{SUBJECTCODE: max faculty} — the Manual Editor offers a faculty per slice for these."""
     return jsonify({'success': True, 'limits': _shared_subjects.limits()})
@@ -24471,7 +24524,7 @@ def api_merge_group_dry_run():
         cur.close(); conn.close()
 
 @app.route('/api/manual/assign_faculty', methods=['GET'])
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_manual_get_assignments():
     program    = request.args.get('program', '').strip()
     year_level = request.args.get('year_level', '').strip()
@@ -24613,7 +24666,7 @@ def _section_bridging_available(cur, section_id):
 
 
 @app.route('/api/manual/curriculum_lock')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_manual_curriculum_lock():
     """A section's curriculum (Regular vs Bridging) for the Manual Editor. The choice is
     stored on the section (sections.withbridging — also Program Management's "With
@@ -24755,7 +24808,7 @@ def api_manual_add_section():
 
 
 @app.route('/api/manual/existing_days')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_manual_existing_days():
     subj  = request.args.get('subject_code', '').strip()
     ay_id = request.args.get('ay_id', '').strip()
@@ -24789,7 +24842,7 @@ def api_manual_existing_days():
 
 
 @app.route('/api/manual/existing_sessions')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_manual_existing_sessions():
     subj          = request.args.get('subject_code', '').strip()
     ay_id         = request.args.get('ay_id', '').strip()
@@ -25018,7 +25071,7 @@ def _merge_occupancy_policy(ay_id, semester):
 
 
 @app.route('/api/manual/merge_limit')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_manual_merge_limit():
     """{limit}: the most sections one merged class of `subject` may have (Settings → Class
     Merging, e.g. NSTP 2–3 → 3), or null when no rule covers it. The Manual Editor uses it
@@ -25092,7 +25145,7 @@ def api_manual_merge_context():
 
 
 @app.route('/api/manual/section_schedule')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_manual_section_schedule():
     """
     Section schedule source for the Manual Editor / Local Scheduler.
@@ -25297,7 +25350,7 @@ def api_get_valid_semesters():
         cur.close(); conn.close()
 
 @app.route('/api/get_subjects')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_get_subjects():
     curr_id        = request.args.get('curriculum_id')
     yl             = request.args.get('year_level')
@@ -25491,7 +25544,7 @@ def reports():
     # was never passed raises "Object of type Undefined is not JSON serializable"
     # (same bug already fixed in admin_reports() and report_preview()).
     rooms           = query_db("""
-        SELECT r.roomid, r.roomname, b.buildingname
+        SELECT r.roomid, r.roomname, b.buildingname, r.buildingid, r.roomtype
         FROM room r LEFT JOIN building b ON r.buildingid = b.buildingid
         ORDER BY b.buildingname, r.roomname
     """)
@@ -25734,7 +25787,7 @@ def _build_employee_docx():
     crun = camp.rows[0].cells[0].paragraphs[0].add_run('LOPEZ, QUEZON CAMPUS')
     crun.bold = True; crun.font.size = Pt(11); crun.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
     camp.rows[0].cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    _bg(camp.rows[0].cells[0], '7A0100')
+    _bg(camp.rows[0].cells[0], '800000')
 
     if timestamp:
         p = doc.add_paragraph(timestamp)
@@ -25841,7 +25894,7 @@ def _build_employee_xlsx():
     ws.merge_cells(start_row=3, start_column=1, end_row=3, end_column=ncols)
     c = ws.cell(row=3, column=1, value='LOPEZ, QUEZON CAMPUS')
     c.font      = Font(bold=True, color='FFFFFFFF', size=11, name='Calibri')
-    c.fill      = PatternFill('solid', fgColor='FF7A0100')
+    c.fill      = PatternFill('solid', fgColor='FF800000')
     c.alignment = Alignment(horizontal='center', vertical='center')
     ws.row_dimensions[3].height = 18
 
@@ -32642,7 +32695,7 @@ def admin_reports():
     room_types = query_db("SELECT DISTINCT roomtype FROM room WHERE roomtype IS NOT NULL ORDER BY roomtype")
 
     rooms = query_db("""
-        SELECT r.roomid, r.roomname, b.buildingname
+        SELECT r.roomid, r.roomname, b.buildingname, r.buildingid, r.roomtype
         FROM room r LEFT JOIN building b ON r.buildingid = b.buildingid
         ORDER BY b.buildingname, r.roomname
     """)
@@ -32962,6 +33015,41 @@ def _as_list(v):
     return v if isinstance(v, list) else [v]
 
 
+def _rpt_ids(v):
+    """A multi-pick report filter (Section / Faculty / Room / Building) as a list of strings.
+    Accepts None, one value, a list, or comma-joined ids ("12,15": one Section entry covers
+    the same section name in several Academic Years). Drops '' and 'All'."""
+    out = []
+    for x in _as_list(v):
+        for part in str(x).split(','):
+            part = part.strip()
+            if part and part.lower() != 'all' and part not in out:
+                out.append(part)
+    return out
+
+
+def _rpt_cs_row_filter(cur, params):
+    """Class Schedule report: the Section / Faculty / Room filters (each may hold several
+    values) as a function keeping the matching rows, or None when none is set."""
+    secs  = set(_rpt_ids(params.get('section')))
+    rooms = set(_rpt_ids(params.get('room')))
+    facs  = _rpt_ids(params.get('faculty'))
+    if not (secs or rooms or facs):
+        return None
+    names = set()
+    if facs:
+        cur.execute("SELECT lastname, firstname, middlename FROM faculty WHERE employeenumber::text = ANY(%s)", (facs,))
+        for f in cur.fetchall() or []:
+            names.add(f"{f['lastname']}, {f['firstname']}" + (f" {f['middlename']}" if f.get('middlename') else ''))
+
+    def keep(rs):
+        return [r for r in rs
+                if (not secs or str(r.get('SectionID')) in secs)
+                and (not rooms or str(r.get('RoomID')) in rooms)
+                and (not facs or r.get('Instructor') in names)]
+    return keep
+
+
 # ─── Helper: generic flat-table export (CSV / XLSX / PDF / DOCX) ──────────────
 def _generic_gen_csv(columns, rows, campus_header=False, title=''):
     out = io.StringIO()
@@ -32995,7 +33083,7 @@ def _generic_gen_xlsx(title, columns, rows, campus_header=False):
         thin      = Side(style='thin', color='E6E6E6')
         hdr_bottom = Side(style='medium', color='800000')
     else:
-        hdr_fill  = PatternFill('solid', fgColor='440000')
+        hdr_fill  = PatternFill('solid', fgColor='800000')
         hdr_font  = Font(bold=True, color='FFFFFF', size=10)
         thin      = Side(style='thin', color='DDDDDD')
         hdr_bottom = thin
@@ -33025,7 +33113,7 @@ def _generic_gen_xlsx(title, columns, rows, campus_header=False):
 
         ws.merge_cells(start_row=rn, start_column=1, end_row=rn, end_column=ncols)
         cc = ws.cell(rn, 1, 'LOPEZ, QUEZON CAMPUS')
-        cc.font = Font(bold=True, color='FFFFFF', size=11); cc.fill = PatternFill('solid', fgColor='7A0100')
+        cc.font = Font(bold=True, color='FFFFFF', size=11); cc.fill = PatternFill('solid', fgColor='800000')
         cc.alignment = Alignment(horizontal='center', vertical='center')
         ws.row_dimensions[rn].height = 18; rn += 1
         rn += 1
@@ -33088,11 +33176,11 @@ def _generic_gen_pdf(title, columns, rows, filters_text='', campus_header=False)
                             leftMargin=1.5*cm, rightMargin=1.5*cm,
                             topMargin=1.5*cm, bottomMargin=1.5*cm)
 
-    DARK   = colors.HexColor('#5C0000')
-    MED    = colors.HexColor('#7A0000')
+    DARK   = colors.HexColor('#800000')
+    MED    = colors.HexColor('#800000')
     STRIPE = colors.HexColor('#FDF5F5')
     WHITE  = colors.white
-    MAROON = colors.HexColor('#7A0100')
+    MAROON = colors.HexColor('#800000')
 
     styles = getSampleStyleSheet()
     h1 = ParagraphStyle('H1', parent=styles['Heading1'], textColor=DARK, fontSize=16,
@@ -33244,7 +33332,7 @@ def _generic_gen_docx(title, columns, rows, filters_text='', campus_header=False
         crun = camp.rows[0].cells[0].paragraphs[0].add_run('LOPEZ, QUEZON CAMPUS')
         crun.bold = True; crun.font.size = Pt(11); crun.font.color.rgb = WHITE
         camp.rows[0].cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-        _bg(camp.rows[0].cells[0], '7A0100')
+        _bg(camp.rows[0].cells[0], '800000')
     else:
         h = doc.add_heading(title.upper(), 0)
         h.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -33266,7 +33354,7 @@ def _generic_gen_docx(title, columns, rows, filters_text='', campus_header=False
         # its web preview (.rpt-table-clean: pale-gray header, dark text, no
         # maroon fill, no zebra stripes) — every other flat-table report
         # keeps the original dark-maroon-header / pink-stripe style.
-        hdr_bg   = 'F7F7F7' if campus_header else '440000'
+        hdr_bg   = 'F7F7F7' if campus_header else '800000'
         hdr_text = RGBColor(0x22, 0x22, 0x22) if campus_header else WHITE
 
         for ci, h_txt in enumerate(columns):
@@ -33500,7 +33588,7 @@ def _curr_report_gen_xlsx(programs):
     ws.title = 'Curriculum List'
     ws.sheet_view.showGridLines = False
 
-    MAROON = PatternFill('solid', fgColor='7A0100')
+    MAROON = PatternFill('solid', fgColor='800000')
     GRAY   = PatternFill('solid', fgColor='E4E4E4')
     thin   = Side(style='thin', color='000000')
     brd    = Border(left=thin, right=thin, top=thin, bottom=thin)
@@ -33649,7 +33737,7 @@ def _curr_report_gen_docx(programs):
     crun = camp.rows[0].cells[0].paragraphs[0].add_run('LOPEZ, QUEZON CAMPUS')
     crun.bold = True; crun.font.size = Pt(11); crun.font.color.rgb = WHITE
     camp.rows[0].cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    _bg(camp.rows[0].cells[0], '7A0100')
+    _bg(camp.rows[0].cells[0], '800000')
     doc.add_paragraph()
 
     first_prog = True
@@ -33751,7 +33839,7 @@ def _curr_report_gen_pdf(programs):
 
     BLACK  = colors.black
     WHITE  = colors.white
-    MAROON = colors.HexColor('#7A0100')
+    MAROON = colors.HexColor('#800000')
     GRAY   = colors.HexColor('#E4E4E4')
 
     styles = getSampleStyleSheet()
@@ -33958,7 +34046,7 @@ def _bldg_report_gen_xlsx(buildings):
     ws.title = 'Room and Building List'
     ws.sheet_view.showGridLines = False
 
-    MAROON = PatternFill('solid', fgColor='7A0100')
+    MAROON = PatternFill('solid', fgColor='800000')
     GRAY   = PatternFill('solid', fgColor='E4E4E4')
     thin   = Side(style='thin', color='E6E6E6')
     brd    = Border(left=thin, right=thin, top=thin, bottom=thin)
@@ -34072,7 +34160,7 @@ def _bldg_report_gen_docx(buildings):
     crun = camp.rows[0].cells[0].paragraphs[0].add_run('LOPEZ, QUEZON CAMPUS')
     crun.bold = True; crun.font.size = Pt(11); crun.font.color.rgb = WHITE
     camp.rows[0].cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    _bg(camp.rows[0].cells[0], '7A0100')
+    _bg(camp.rows[0].cells[0], '800000')
     doc.add_paragraph()
 
     COL_W_CM = [5.6, 4.2, 2.8, 3.2]
@@ -34138,7 +34226,7 @@ def _bldg_report_gen_pdf(buildings):
 
     BLACK  = colors.black
     WHITE  = colors.white
-    MAROON = colors.HexColor('#7A0100')
+    MAROON = colors.HexColor('#800000')
     GRAY   = colors.HexColor('#E4E4E4')
 
     styles = getSampleStyleSheet()
@@ -34256,10 +34344,9 @@ def _fetch_report_data(report_type, params, cur):
     statuses       = [v for v in (_as_list(params.get('statuses')) or ([status] if status else [])) if str(v).strip()]
     specs          = [int(v) for v in (_as_list(params.get('specs'))  or ([spec] if spec else []))   if str(v).strip()]
     desigs         = [int(v) for v in (_as_list(params.get('desigs')) or ([desig] if desig else []))  if str(v).strip()]
-    section_id     = params.get('section')
-    faculty_id     = params.get('faculty')
-    room_id        = params.get('room')
-    building_id    = params.get('building') or bldg
+    faculty_ids    = _rpt_ids(params.get('faculty'))
+    room_id        = _rpt_ids(params.get('room'))                  # Room Schedule: several rooms
+    building_id    = _rpt_ids(params.get('building') or bldg)      # ... and several buildings
     room_type      = params.get('room_type') or rt
 
     SEM_LABEL = {'A': '1st Semester', 'B': '2nd Semester', 'C': 'Summer'}
@@ -34276,15 +34363,9 @@ def _fetch_report_data(report_type, params, cur):
         # Reports: deactivated sections are left out; no schedule → blank, not "TBA".
         rows = _sch_exp_fetch(cur, ay_ids, sem_types, programs_f, year_levels,
                               active_sections_only=True, blank_unset=True)
-        if section_id:
-            rows = [r for r in rows if str(r.get('SectionID')) == str(section_id)]
-        if room_id:
-            rows = [r for r in rows if str(r.get('RoomID')) == str(room_id)]
-        if faculty_id:
-            cur.execute("SELECT lastname, firstname, middlename FROM faculty WHERE employeenumber = %s", (faculty_id,))
-            _f = cur.fetchone()
-            _fname = (f"{_f['lastname']}, {_f['firstname']}" + (f" {_f['middlename']}" if _f.get('middlename') else '')) if _f else None
-            rows = [r for r in rows if _fname and r.get('Instructor') == _fname]
+        _keep = _rpt_cs_row_filter(cur, params)       # Section / Faculty / Room (multi-pick)
+        if _keep:
+            rows = _keep(rows)
         if not rows:
             return [], [], None
         cols = ['Instructor','Subject Code','Subject Description',
@@ -34432,8 +34513,8 @@ def _fetch_report_data(report_type, params, cur):
             where.append("sem.semestertype = %s"); p.append(sem)
         if prog:
             where.append("p.programcode = %s"); p.append(prog)
-        if faculty_id:
-            where.append("f.employeenumber = %s"); p.append(faculty_id)
+        if faculty_ids:
+            where.append(f"f.employeenumber::text IN ({','.join(['%s']*len(faculty_ids))})"); p.extend(faculty_ids)
         cur.execute(f"""
             SELECT
                 f.lastname||', '||f.firstname  AS "Faculty Name",
@@ -34627,7 +34708,14 @@ def report_class_schedule_sections():
             WHERE """ + " AND ".join(f) + """
             ORDER BY pyl.programcode, pyl.yearlevel, sec.sectionname
         """, p)
-        sections = [dict(r) for r in cur.fetchall()]
+        # The same section exists once per Academic Year (its own program_yearlevel row), so
+        # with several (or no) years ticked it was listed once per year. One entry per name;
+        # its id is every matching section id, comma-joined (the report filter splits it).
+        merged = {}
+        for r in cur.fetchall():
+            m = merged.setdefault(r['label'], {'id': [], 'label': r['label']})
+            m['id'].append(str(r['id']))
+        sections = [{'id': ','.join(m['id']), 'label': m['label']} for m in merged.values()]
     finally:
         cur.close(); conn.close()
 
@@ -34671,10 +34759,11 @@ def report_preview(report_type):
         'statuses':       request.args.getlist('statuses'),
         'specs':          request.args.getlist('specs'),
         'desigs':         request.args.getlist('desigs'),
-        'section':  request.args.get('section'),
-        'faculty':  request.args.get('faculty'),
-        'room':     request.args.get('room'),
-        'building': request.args.get('building'),
+        # Section / Faculty / Room / Building: multi-pick (repeated keys)
+        'section':  request.args.getlist('section'),
+        'faculty':  request.args.getlist('faculty'),
+        'room':     request.args.getlist('room'),
+        'building': request.args.getlist('building'),
         'room_type':request.args.get('room_type'),
         'layout':   request.args.get('layout'),
         'faculty_types':  request.args.getlist('faculty_types'),
@@ -34726,28 +34815,14 @@ def report_preview(report_type):
             sem_types   = _as_list(params.get('sem_types')) or ([params['sem']] if params.get('sem') else [])
             programs_f  = _as_list(params.get('programs'))  or ([params['prog']] if params.get('prog') else [])
             year_levels = [int(v) for v in (_as_list(params.get('year_levels')) or ([params['yl']] if params.get('yl') else [])) if str(v).strip()]
-            section_id  = params.get('section')
-            faculty_id  = params.get('faculty')
-            room_id     = params.get('room')
             sch_layout  = (params.get('layout') or 'table').lower()
 
             rows, groups, cal_rows, cal_groups, sch_sem_label, sch_ay_label, prog_name_map, sch_layout = \
                 _sch_export_context(cur, ay_ids, sem_types, programs_f, year_levels, sch_layout,
                                     active_sections_only=True, blank_unset=True)
 
-            if section_id or room_id or faculty_id:
-                _fac_fname = None
-                if faculty_id:
-                    cur.execute("SELECT lastname, firstname, middlename FROM faculty WHERE employeenumber = %s", (faculty_id,))
-                    _f = cur.fetchone()
-                    _fac_fname = (f"{_f['lastname']}, {_f['firstname']}" + (f" {_f['middlename']}" if _f.get('middlename') else '')) if _f else None
-
-                def _filt(rs):
-                    if section_id: rs = [r for r in rs if str(r.get('SectionID')) == str(section_id)]
-                    if room_id:    rs = [r for r in rs if str(r.get('RoomID')) == str(room_id)]
-                    if faculty_id: rs = [r for r in rs if _fac_fname and r.get('Instructor') == _fac_fname]
-                    return rs
-
+            _filt = _rpt_cs_row_filter(cur, params)     # Section / Faculty / Room (multi-pick)
+            if _filt:
                 rows = _filt(rows); groups = _sch_exp_groups(rows)
                 if cal_rows is not None:
                     cal_rows = _filt(cal_rows); cal_groups = _sch_exp_groups(cal_rows)
@@ -34882,7 +34957,7 @@ def report_preview(report_type):
             columns, sections = [], None
         elif report_type == 'rooms':
             building_ids_f = [int(v) for v in _as_list(params.get('building_ids')) if str(v).strip()]
-            bldg_f         = params.get('bldg') or params.get('building')
+            bldg_f         = params.get('bldg') or (_rpt_ids(params.get('building')) or [None])[0]
             rt_f           = params.get('rt') or params.get('room_type')
 
             bldg_groups, rows = _bldg_report_context(cur, building_ids_f, bldg_f, rt_f)
@@ -34994,13 +35069,14 @@ def report_preview(report_type):
         ('Status',        params.get('status'),    None),
         ('Specialization',params.get('spec'),      spec_lookup),
         ('Curriculum',    params.get('curr'),      curr_lookup),
-        ('Building',      params.get('building'),  bldg_lookup),
         ('Room Type',     params.get('room_type'), None),
     ]
     active_filters = [
         chip for (label, val, lkp) in chip_map
         if (chip := _rpt_chip(label, val, lkp))
     ]
+    if (_bchip := _rpt_chip_multi('Building', _rpt_ids(params.get('building')), bldg_lookup)):
+        active_filters.append(_bchip)        # Room Schedule: one or more buildings
     # Subject/Faculty Assignment limited to chosen faculty: show their names.
     _emp_sel = [str(e) for e in _as_list(params.get('employee_numbers'))]
     emp_lookup = {}
@@ -35203,9 +35279,6 @@ def report_export(report_type):
         sem_types   = _as_list(params.get('sem_types')) or ([params['sem']] if params.get('sem') else [])
         programs    = _as_list(params.get('programs'))  or ([params['prog']] if params.get('prog') else [])
         year_levels = [int(v) for v in (_as_list(params.get('year_levels')) or ([params['yl']] if params.get('yl') else [])) if str(v).strip()]
-        section_id  = params.get('section')
-        faculty_id  = params.get('faculty')
-        room_id     = params.get('room')
         layout      = (payload.get('layout') or 'table').lower()
 
         conn = get_db_connection()
@@ -35215,19 +35288,8 @@ def report_export(report_type):
                 _sch_export_context(cur, ay_ids, sem_types, programs, year_levels, layout,
                                     active_sections_only=True, blank_unset=True)
 
-            if section_id or room_id or faculty_id:
-                _fac_fname = None
-                if faculty_id:
-                    cur.execute("SELECT lastname, firstname, middlename FROM faculty WHERE employeenumber = %s", (faculty_id,))
-                    _f = cur.fetchone()
-                    _fac_fname = (f"{_f['lastname']}, {_f['firstname']}" + (f" {_f['middlename']}" if _f.get('middlename') else '')) if _f else None
-
-                def _filt(rs):
-                    if section_id: rs = [r for r in rs if str(r.get('SectionID')) == str(section_id)]
-                    if room_id:    rs = [r for r in rs if str(r.get('RoomID')) == str(room_id)]
-                    if faculty_id: rs = [r for r in rs if _fac_fname and r.get('Instructor') == _fac_fname]
-                    return rs
-
+            _filt = _rpt_cs_row_filter(cur, params)     # Section / Faculty / Room (multi-pick)
+            if _filt:
                 rows = _filt(rows); groups = _sch_exp_groups(rows)
                 if cal_rows is not None:
                     cal_rows = _filt(cal_rows); cal_groups = _sch_exp_groups(cal_rows)
@@ -35376,7 +35438,7 @@ def report_export(report_type):
     # never a separate, flatter design.
     if report_type == 'rooms':
         building_ids_f = [int(v) for v in (_as_list(params.get('building_ids')) or []) if str(v).strip()]
-        bldg_f         = params.get('bldg') or params.get('building')
+        bldg_f         = params.get('bldg') or (_rpt_ids(params.get('building')) or [None])[0]
         rt_f           = params.get('rt') or params.get('room_type')
 
         conn = get_db_connection()
@@ -35452,7 +35514,7 @@ def report_export(report_type):
 
 @app.route('/faculty_dashboard')
 def faculty_dashboard():
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return redirect(url_for('login'))
 
     username = session.get('username')
@@ -35659,7 +35721,7 @@ def faculty_dashboard():
 # --- Route for Teaching Assignment ---
 @app.route('/faculty_teaching_assignment')
 def faculty_teaching_assignment():
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return redirect(url_for('login'))
 
     username = session.get('username')
@@ -35739,7 +35801,7 @@ def faculty_teaching_assignment():
 # --- Route for Class Schedule (SIS) Page ---
 @app.route('/faculty_schedule')
 def faculty_schedule():
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return redirect(url_for('login'))
 
 
@@ -35812,7 +35874,7 @@ def faculty_schedule():
 # --- Route for Room Schedule Page ---
 @app.route('/faculty_room_schedule')
 def faculty_room_schedule():
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return redirect(url_for('login'))
 
     buildings = query_db(
@@ -35855,7 +35917,7 @@ def faculty_room_schedule():
 # --- API: Faculty's own requests list ---
 @app.route('/api/faculty/my_requests')
 def api_faculty_my_requests():
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return jsonify({'success': False}), 401
     _ensure_request_tables()
     emp_num = session.get('employeenumber')
@@ -35986,7 +36048,7 @@ def api_faculty_my_requests():
 # --- API: Update a pending faculty request ---
 @app.route('/api/faculty/my_requests/<req_type>/<int:req_id>', methods=['PUT'])
 def api_faculty_update_request(req_type, req_id):
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return jsonify({'success': False}), 401
     _ensure_request_tables()
     emp_num = session.get('employeenumber')
@@ -36093,7 +36155,7 @@ def api_faculty_update_request(req_type, req_id):
 # --- API: Cancel a pending faculty request ---
 @app.route('/api/faculty/my_requests/<req_type>/<int:req_id>', methods=['DELETE'])
 def api_faculty_cancel_request(req_type, req_id):
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return jsonify({'success': False}), 401
     _ensure_request_tables()
     emp_num = session.get('employeenumber')
@@ -36138,7 +36200,7 @@ def api_faculty_cancel_request(req_type, req_id):
 def api_faculty_delete_request(req_type, req_id):
     """My Request: remove a Cancelled, Rejected or Expired request for good. Pending ones are
     cancelled first; Approved ones stay (they changed the schedule and are its record)."""
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return jsonify({'success': False}), 401
     _ensure_request_tables()
     emp_num = session.get('employeenumber')
@@ -36192,21 +36254,21 @@ def api_faculty_delete_request(req_type, req_id):
 # --- Route for 'My Requests' Page ---
 @app.route('/faculty_requests')
 def faculty_requests():
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return redirect(url_for('login'))
     return render_template('faculty/request_faculty.html')
 
 # --- Route for Subject Offerings Page ---
 @app.route('/faculty_subject_offerings')
 def faculty_subject_offerings():
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return redirect(url_for('login'))
     return render_template('faculty/subject_faculty.html')
 
 # --- API: Faculty's published subjects for new request submission ---
 @app.route('/api/faculty/my_schedule_subjects')
 def api_faculty_my_schedule_subjects():
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return jsonify({'success': False}), 401
     try:
         emp_num = session.get('employeenumber')
@@ -36652,7 +36714,7 @@ def faculty_teaching_assignment_export():
     faculty member's OWN load — the account comes from the session only.
     Same official letterhead and table design as the system's other exports
     (see teaching_assignment_export.py)."""
-    if 'loggedin' not in session or session.get('role') not in ('Faculty', 'Academic Head'):
+    if 'loggedin' not in session or session.get('role') not in (*FACULTY_ROLES, ROLE_ACAD_HEAD):
         return jsonify({'error': 'Unauthorized'}), 403
     data   = request.get_json(silent=True) or {}
     # One or more formats: a single file for one format, a .zip for several
@@ -36734,7 +36796,7 @@ def _faculty_makeups(cur, emp_num, start, end):
 def api_faculty_my_makeups():
     """The logged-in faculty member's own approved make-up classes in a date
     range (the Weekly Schedule shows them only in the week they happen)."""
-    if 'loggedin' not in session or session.get('role') not in ('Faculty', 'Academic Head'):
+    if 'loggedin' not in session or session.get('role') not in (*FACULTY_ROLES, ROLE_ACAD_HEAD):
         return jsonify([]), 401
     emp_num = _session_employee_number()
     if not emp_num:
@@ -36765,7 +36827,7 @@ def faculty_weekly_schedule_export():
     the recurring classes that fall inside the semester that week, plus that
     week's approved make-up classes, for the chosen Official/Local source and
     Program filter. Same document design as the Teaching Assignment export."""
-    if 'loggedin' not in session or session.get('role') not in ('Faculty', 'Academic Head'):
+    if 'loggedin' not in session or session.get('role') not in (*FACULTY_ROLES, ROLE_ACAD_HEAD):
         return jsonify({'error': 'Unauthorized'}), 403
     data = request.get_json(silent=True) or {}
     raw = data.get('formats') if isinstance(data.get('formats'), list) else [data.get('format')]
@@ -38125,7 +38187,7 @@ def api_request_attachment(attachment_id):
     """, (attachment_id,), one=True)
     if not row:
         return jsonify({'success': False, 'error': 'Attachment not found.'}), 404
-    if session.get('role') == 'Faculty':
+    if session.get('role') in FACULTY_ROLES:
         emp = session.get('employeenumber')
         if not emp:
             acc = query_db("SELECT employeenumber FROM accounts WHERE username = %s",
@@ -38146,7 +38208,7 @@ def api_request_attachment(attachment_id):
 # --- API: Submit a faculty room request ---
 @app.route('/api/faculty/submit_request', methods=['POST'])
 def api_faculty_submit_request():
-    if 'loggedin' not in session or session.get('role') != 'Faculty':
+    if 'loggedin' not in session or session.get('role') not in FACULTY_ROLES:
         return jsonify({'success': False, 'error': 'Unauthorized'}), 401
     try:
         from datetime import datetime as _dt
@@ -44271,7 +44333,7 @@ def api_delete_session():
 
 
 @app.route('/api/schedule/draft_sessions')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_draft_sessions():
     """Return current Official Draft sessions for a program/year/ay/sem, formatted for the
     approve endpoint. Pass section_id to scope to one section: Publish (incl. Approve All)
@@ -45456,7 +45518,7 @@ def api_delete_draft(version_id):
     except Exception as e: return jsonify({'success': False, 'error': _public_error(e)}), 500
 
 @app.route('/api/faculty/teaching_assignments')
-@roles_required(*STAFF_ROLES)
+@roles_required(*SCHEDULE_VIEW_ROLES)
 def api_faculty_teaching_assignments():
     emp_num = request.args.get('emp_num', '').strip()
     ay_id   = request.args.get('ay_id', '').strip()
@@ -45844,19 +45906,22 @@ def api_faculty_teaching_assignments():
                 # program+year to a newer curriculum since this was assigned) is stale — remove
                 # it so it stops showing up as a phantom pending assignment forever. Scoped to
                 # this faculty+semester only; never touches reservations that still resolve.
-                cur.execute("""
-                    DELETE FROM public.subject_faculty_assignment sfa
-                    WHERE sfa.employeenumber = %s AND sfa.semesterid = %s
-                      AND NOT EXISTS (
-                          SELECT 1 FROM public.program_yearlevel pyl
-                          JOIN public.curriculumsubject cs ON cs.curriculumid = pyl.curriculumid
-                          WHERE pyl.programcode     = sfa.programcode
-                            AND pyl.yearlevel       = sfa.yearlevel
-                            AND pyl.academicyearid  = %s
-                            AND UPPER(cs.subjectcode) = UPPER(sfa.subjectcode)
-                      )
-                """, (emp_num, _sem_id, ay_id))
-                conn.commit()
+                # Not for the view-only Program Coordinator: their views never change data
+                # (the Academic Head's / Admin's next view of this faculty does the cleanup).
+                if session.get('role') != ROLE_PROG_COORD:
+                    cur.execute("""
+                        DELETE FROM public.subject_faculty_assignment sfa
+                        WHERE sfa.employeenumber = %s AND sfa.semesterid = %s
+                          AND NOT EXISTS (
+                              SELECT 1 FROM public.program_yearlevel pyl
+                              JOIN public.curriculumsubject cs ON cs.curriculumid = pyl.curriculumid
+                              WHERE pyl.programcode     = sfa.programcode
+                                AND pyl.yearlevel       = sfa.yearlevel
+                                AND pyl.academicyearid  = %s
+                                AND UPPER(cs.subjectcode) = UPPER(sfa.subjectcode)
+                          )
+                    """, (emp_num, _sem_id, ay_id))
+                    conn.commit()
         except Exception:
             pass
 
@@ -46662,6 +46727,23 @@ def _run_startup_migrations():
         "DROP VIEW IF EXISTS public.curriculum_view",
     ])
 
+    # accounts.role: allow the Program Coordinator role (User Management offers it). Only
+    # touches the table when the old three-role CHECK is still there — no lock otherwise.
+    _step('sm_account_role_prog_coord', ["""
+        DO $$
+        BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                WHERE conname = 'chk_account_role'
+                  AND pg_get_constraintdef(oid) LIKE '%Program Coordinator%'
+            ) THEN
+                ALTER TABLE public.accounts DROP CONSTRAINT IF EXISTS chk_account_role;
+                ALTER TABLE public.accounts ADD CONSTRAINT chk_account_role CHECK (
+                    role IN ('Admin', 'Faculty', 'Academic Head', 'Program Coordinator'));
+            END IF;
+        END $$;
+    """])
+
     _step('sm_pyl_col', [
         "ALTER TABLE program_yearlevel ADD COLUMN IF NOT EXISTS section_naming_format VARCHAR(30)",
     ])
@@ -47055,6 +47137,15 @@ def _run_startup_migrations():
     _ensure_runtime_schema()
 
 _run_startup_migrations()
+
+# Train the Manual Editor's Random Forest (rf_dss) in the background now, so the first
+# /api/dss/suggest doesn't keep the editor waiting several seconds for it; later
+# retrains also happen in the background (rf_dss.train_rf_dss).
+try:
+    from rf_dss import warm_up as _rf_warm_up
+    _rf_warm_up()
+except Exception as _e:
+    print(f'[rf_dss] warm-up not started: {_e}')
 
 # --- MAIN EXECUTION ---
 if __name__ == '__main__':

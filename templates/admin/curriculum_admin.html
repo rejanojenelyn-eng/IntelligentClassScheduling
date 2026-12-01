@@ -65,15 +65,16 @@
         <i class="fas fa-layer-group"></i>
         <span class="cm-select-body">
           <span class="cm-select-label">Year Level</span>
-          <select id="filterAssignYl" onchange="filterAssignments()">
-            <option value="">All Year Levels</option>
-            {% for yl in cohorts|map(attribute='yearlevel')|reject('none')|unique|sort %}
-            <option value="{{ yl }}">Year {{ yl }}</option>
-            {% endfor %}
-          </select>
-        </span>
-        <i class="fas fa-chevron-down cm-caret"></i>
+          <select id="filterAssignYl" onchange="filterAssignments()">
+            <option value="">All Year Levels</option>
+            {% for yl in cohorts|map(attribute='yearlevel')|reject('none')|unique|sort %}
+            <option value="{{ yl }}">Year {{ yl }}</option>
+            {% endfor %}
+          </select>
+        </span>
+        <i class="fas fa-chevron-down cm-caret"></i>
       </label>
+            <div class="fc-btn-wrap" style="align-self:center;"><button type="button" class="fc-btn" data-filter-clear="#currPanelAssignments .cm-toolbar, #filterAssignAy" title="Clear search and all filters"><i class="fas fa-rotate-left"></i> Clear All</button></div>
       <span class="cm-divider" aria-hidden="true"></span>
       <label class="cm-select cm-select-sort">
         <i class="fas fa-arrow-up-arrow-down"></i>
@@ -222,7 +223,7 @@
     <div
       class="modal-header-logout"
       style="
-        background-color: #f39c12;
+        background-color: #daa520;
         color: white;
         display: flex;
         justify-content: center;
@@ -233,7 +234,7 @@
       <i class="fas fa-exclamation-triangle" style="font-size: 2.5rem"></i>
     </div>
     <div class="modal-body-logout" style="text-align: center; padding: 30px">
-      <h2 style="color: #630100; margin-bottom: 10px; font-weight: 800">
+      <h2 style="color: #800000; margin-bottom: 10px; font-weight: 800">
         SELECTION REQUIRED
       </h2>
       <p style="color: #555; font-weight: 600">
@@ -250,7 +251,7 @@
         class="btn-modal"
         onclick="closeExportWarning()"
         style="
-          background-color: #630100;
+          background-color: #800000;
           color: white;
           border: none;
           padding: 10px 50px;
@@ -1309,7 +1310,7 @@
     <div
       class="modal-header-logout"
       style="
-        background-color: #f39c12;
+        background-color: #daa520;
         color: white;
         display: flex;
         justify-content: center;
@@ -1320,7 +1321,7 @@
       <i class="fas fa-exclamation-triangle" style="font-size: 2.5rem"></i>
     </div>
     <div class="modal-body-logout" style="text-align: center; padding: 30px">
-      <h2 style="color: #630100; margin-bottom: 10px; font-weight: 800">
+      <h2 style="color: #800000; margin-bottom: 10px; font-weight: 800">
         Curriculum Already Exists
       </h2>
       <p
@@ -1358,7 +1359,7 @@
         class="btn-modal"
         onclick="proceedWithCurrOverride()"
         style="
-          background-color: #f39c12;
+          background-color: #daa520;
           color: white;
           border: none;
           padding: 10px 40px;

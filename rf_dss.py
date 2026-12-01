@@ -1,4 +1,6 @@
+import os as _os
 import re as _re
+import threading as _threading
 import time as _time
 
 from database import get_db_connection
@@ -692,16 +694,70 @@ def _build_training_set(terms, rooms, fac_spec=None):
 
 # ── Training ──────────────────────────────────────────────────────────────────
 
-def train_rf_dss():
-    """Train the faculty and room Random Forest classifiers on past assignment
-    outcomes. Lazy-trained; cached for RF_CACHE_TTL_SECONDS after each run."""
-    global _rf_fac_model, _rf_room_model, _rf_hist, _rf_next_idx, _rf_rooms
-    global _rf_train_info, _rf_ambiguous_names, _rf_trained_at
+# Training takes several seconds on the full history and uses the CPU hard, so it never
+# runs inside a request that already has a model to answer with: an expired model keeps
+# answering while a background thread retrains (stale-while-revalidate). Only the very
+# first request, before any model exists, waits — and warm_up() at server start trains
+# that first model in the background. One training at a time (_train_lock).
+_train_lock = _threading.Lock()
+_bg_guard   = _threading.Lock()
+_bg_running = False
+_bg_retry_at = 0.0          # after a failed background retrain, wait a bit before the next
+# Leave a core for the web requests running while the forest is fitted.
+_FIT_JOBS = max(1, (_os.cpu_count() or 2) - 1)
 
+
+def train_rf_dss():
+    """Make sure a trained faculty/room Random Forest is available.
+
+    Fresh model (younger than RF_CACHE_TTL_SECONDS): nothing to do.
+    Expired model: keep using it; retrain in a background thread.
+    No model yet: train now (or wait for the training already running)."""
     if not SKLEARN_OK or _RFC is None:
         return
-    if _rf_hist is not None and (_time.time() - _rf_trained_at) < RF_CACHE_TTL_SECONDS:
+    if _rf_hist is not None:
+        if (_time.time() - _rf_trained_at) >= RF_CACHE_TTL_SECONDS:
+            _start_background_training()
         return
+    with _train_lock:
+        if _rf_hist is None:          # not trained meanwhile by another thread
+            _train_now()
+
+
+def warm_up():
+    """Train the first model in the background (called once at server start), so the
+    first Manual Editor user doesn't wait for it."""
+    if SKLEARN_OK and _RFC is not None and _rf_hist is None:
+        _start_background_training()
+
+
+def _start_background_training():
+    global _bg_running
+    with _bg_guard:
+        if _bg_running or _time.time() < _bg_retry_at:
+            return
+        _bg_running = True
+
+    def _run():
+        global _bg_running, _bg_retry_at
+        try:
+            with _train_lock:
+                before = _rf_trained_at
+                _train_now()
+                if _rf_trained_at == before:          # failed: try again in 2 minutes
+                    _bg_retry_at = _time.time() + 120
+        finally:
+            with _bg_guard:
+                _bg_running = False
+
+    _threading.Thread(target=_run, name='rf-dss-train', daemon=True).start()
+
+
+def _train_now():
+    """Train the faculty and room Random Forest classifiers on past assignment outcomes
+    (callers hold _train_lock). The new models replace the old ones only once complete."""
+    global _rf_fac_model, _rf_room_model, _rf_hist, _rf_next_idx, _rf_rooms
+    global _rf_train_info, _rf_ambiguous_names, _rf_trained_at
 
     conn = get_db_connection()
     cur  = conn.cursor(cursor_factory=RealDictCursor)
@@ -710,14 +766,19 @@ def train_rf_dss():
         events, ambiguous = _load_events(cur, rooms)
         terms = _group_terms(events)
         fac_spec = _load_fac_specs(cur) if RF_SPEC_MODE else {}
+        # Everything needed is in memory now: end the read transaction before the slow part
+        # (building features + fitting, several seconds). Holding it open kept read locks on
+        # the schedule tables the whole time, so a request needing a table lock then (e.g.
+        # Publish's one-time schema check) timed out with "Unable to save the schedule".
+        conn.rollback()
         hist, Xf, yf, Xr, yr = _build_training_set(terms, rooms, fac_spec)
 
         fac_model = room_model = None
         if len(set(yf)) == 2:
-            fac_model = _RFC(random_state=RF_RANDOM_STATE, n_jobs=-1, **RF_FAC_PARAMS)
+            fac_model = _RFC(random_state=RF_RANDOM_STATE, n_jobs=_FIT_JOBS, **RF_FAC_PARAMS)
             fac_model.fit(_np.asarray(Xf, dtype=float), _np.asarray(yf))
         if len(set(yr)) == 2:
-            room_model = _RFC(random_state=RF_RANDOM_STATE, n_jobs=-1, **RF_ROOM_PARAMS)
+            room_model = _RFC(random_state=RF_RANDOM_STATE, n_jobs=_FIT_JOBS, **RF_ROOM_PARAMS)
             room_model.fit(_np.asarray(Xr, dtype=float), _np.asarray(yr))
 
         # Parallel fit, single-threaded predict: each request scores only ~150

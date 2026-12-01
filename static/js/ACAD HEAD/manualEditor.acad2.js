@@ -1164,6 +1164,11 @@ async function renderProgramTimetable() {
                 sessByKey.set(`BR|${s.bridging_section}|${s.subjectcode}|${s.daydesc}|${timeStrToSlotIdx(s.start_time)}`, s);
                 return;
             }
+            // The reverse, in a Bridging section: its Regular sections' classes (read-only).
+            if (s.regular_reference) {
+                sessByKey.set(`RG|${s.regular_section}|${s.subjectcode}|${s.daydesc}|${timeStrToSlotIdx(s.start_time)}`, s);
+                return;
+            }
             // Generator schedule replaces the old DB schedule for any subject it covers.
             if (_genSubjectCodes.has(s.subjectcode)) return;
             // Same hiddenDbSchedules check renderGrid (Room View) applies — a raw row whose
@@ -1301,44 +1306,66 @@ function _renderSessionTable() {
     if (tbl) { tbl.classList.toggle('mode-room', room); tbl.classList.toggle('mode-program', !room); }
     const startOf = s => s.starttimeid || timeStrToSlotIdx(s.start_time);
     const endOf   = s => s.endtimeid   || timeStrToSlotIdx(s.end_time);
-    const rows = _tableRows.rows.filter(s => s.daydesc && startOf(s) && endOf(s) > startOf(s))
-        .sort((a, b) => (DAYS.indexOf(a.daydesc) - DAYS.indexOf(b.daydesc)) || (startOf(a) - startOf(b))
-                        || String(a.subjectcode).localeCompare(String(b.subjectcode)));
+    const rows = _tableRows.rows.filter(s => s.daydesc && startOf(s) && endOf(s) > startOf(s));
+    const _curSect = (document.getElementById('bc-sect-text')?.textContent || '').trim();
+    const sectionOf = s => {
+        const sects = (s._mergedSections || []).map(m => m.sectionname || (m.programcode ? `${m.programcode}-${m.year_level}` : ''))
+            .filter(Boolean);
+        return sects.length ? sects.join(', ')
+            : (s.sectionname || (!room ? _curSect : '') || (s.programcode ? `${s.programcode}-${s.year_level || ''}` : ''));
+    };
+    // Read-only blocks from the paired section (a Bridging section's class in a Regular
+    // section, or a Regular section's class in a Bridging section) — tagged, listed last.
+    const refTag = s => s.bridging_reserved ? `BRIDGING · ${s.bridging_section || ''}`
+                      : s.regular_reference ? `REGULAR · ${s.regular_section || ''}` : '';
+
+    // One group per subject (per subject + section in Room View, and per paired section
+    // for the read-only blocks): the subject cell spans its slices, one row per slice —
+    // like the SIS subject list, without repeating the code on every row.
+    const groups = new Map();
+    for (const s of rows) {
+        const gk = [refTag(s), String(s.subjectcode || '').toUpperCase(), room ? sectionOf(s) : ''].join('|');
+        if (!groups.has(gk)) groups.set(gk, { ref: refTag(s), code: s.subjectcode, name: s.subjectname, sect: sectionOf(s), slices: [] });
+        groups.get(gk).slices.push(s);
+    }
+    const slot = s => DAYS.indexOf(s.daydesc) * 1000 + startOf(s);
+    const ordered = [...groups.values()];
+    ordered.forEach(g => g.slices.sort((a, b) => slot(a) - slot(b)));
+    ordered.sort((a, b) => (!!a.ref - !!b.ref) || String(a.code).localeCompare(String(b.code))
+                           || String(a.sect).localeCompare(String(b.sect)));
+
     const count = document.getElementById('cvCount');
-    if (count) count.textContent = rows.length ? `${rows.length} session${rows.length === 1 ? '' : 's'}` : '';
+    if (count) count.textContent = rows.length
+        ? `${ordered.length} subject${ordered.length === 1 ? '' : 's'} · ${rows.length} session${rows.length === 1 ? '' : 's'}` : '';
     if (!rows.length) {
-        body.innerHTML = `<tr class="st-empty"><td colspan="7">${room
+        body.innerHTML = `<tr class="st-empty"><td colspan="6">${room
             ? 'No sessions in this room yet — or select a room above.'
             : 'No sessions for this section yet — or select a section.'}</td></tr>`;
         return;
     }
-    const _curSect = (document.getElementById('bc-sect-text')?.textContent || '').trim();
-    body.innerHTML = rows.map(s => {
+    body.innerHTML = ordered.map(g => g.slices.map((s, i) => {
         const st = startOf(s), et = endOf(s);
-        const key = `${s.bridging_reserved ? 'BR_' : ''}${s.subjectcode}_${s.daydesc}_${st}`;
-        const sects = (s._mergedSections || []).map(m => m.sectionname || (m.programcode ? `${m.programcode}-${m.year_level}` : ''))
-            .filter(Boolean);
-        const section = sects.length ? sects.join(', ')
-            : (s.sectionname || (!room ? _curSect : '') || (s.programcode ? `${s.programcode}-${s.year_level || ''}` : ''));
-        const status = s.bridging_reserved ? ['bridging', `BRIDGING · ${s.bridging_section || ''}`]
-            : s.status === 'GeneratorTransfer' ? ['unsaved', 'UNSAVED (GENERATED)']
-            : (s.isPreview || (!s.versionid && s.temp_id && String(s.status || '').toLowerCase() !== 'published')) ? ['unsaved', 'UNSAVED']
-            : s.isEdited ? ['unsaved', 'EDITED']
-            : String(s.status || '').toLowerCase() === 'published' ? ['pub', 'PUBLISHED'] : ['draft', 'DRAFT'];
+        const key = `${s.bridging_reserved ? 'BR_' : s.regular_reference ? 'RG_' : ''}${s.subjectcode}_${s.daydesc}_${st}`;
         const instr = (typeof _resolveInstructorName === 'function' ? _resolveInstructorName(s) : s.instructor) || 'TBA';
         const canDel = !!(_sessionPill(key)?.querySelector('.pill-drop-btn'));
-        return `<tr data-key="${esc(key)}" onclick="_openSessionFromTable(this.dataset.key)">
+        const n = g.slices.length;
+        const subjCell = i ? '' : `<td class="st-subj${n > 1 ? ' st-span' : ''}" rowspan="${n}" title="${esc(g.name)}"
+                onclick="event.stopPropagation(); _openSessionFromTable(this.closest('tr').dataset.key)">
+                <b>${esc(g.code)}</b><span>${esc(g.name)}</span>
+                ${g.ref ? `<em class="st-ref">${esc(g.ref)}</em>` : ''}
+                ${n > 1 ? `<small class="st-nslices">${n} slices</small>` : ''}</td>`;
+        return `<tr data-key="${esc(key)}" class="${i ? 'st-cont' : 'st-first'}${g.ref ? ' st-is-ref' : ''}"
+                onclick="_openSessionFromTable(this.dataset.key)">
+            ${subjCell}
             <td class="st-when"><b>${esc(s.daydesc)}</b><span>${esc(timeSlots[st - 1] || s.start_time)} – ${esc(timeSlots[et - 1] || s.end_time)}</span></td>
-            <td class="st-subj" title="${esc(s.subjectname)}"><b>${esc(s.subjectcode)}</b><span>${esc(s.subjectname)}</span></td>
-            <td>${esc(instr)}</td>
-            <td>${esc(section)}</td>
-            <td>${esc(s.roomname || s.room)}</td>
-            <td><span class="st-badge ${status[0]}">${esc(status[1])}</span></td>
-            <td>${canDel ? `<button type="button" class="st-del" title="Remove"
+            <td class="st-instr">${esc(instr)}</td>
+            <td class="st-c-sect">${esc(sectionOf(s))}</td>
+            <td class="st-c-room">${esc(s.roomname || s.room)}</td>
+            <td class="st-c-del">${canDel ? `<button type="button" class="st-del" title="Delete this slice"
                     onclick="event.stopPropagation(); _deleteSessionFromTable(this.closest('tr').dataset.key)">
                     <i class="fas fa-times"></i></button>` : ''}</td>
         </tr>`;
-    }).join('');
+    }).join('')).join('');
 }
 
 // Row click = clicking that session's calendar pill (opens it for editing).
@@ -1440,6 +1467,36 @@ function _renderProgPills(sessions, prog, yl) {
                         `To change it, open section ${brSect}.`;
                     if (window.DSSLive && typeof window.DSSLive.toast === 'function') window.DSSLive.toast(msg);
                     else if (typeof showValidationModal === 'function') showValidationModal('Bridging Class', msg);
+                };
+                wrapper.appendChild(pill);
+                return;
+            }
+
+            // In a Bridging section: a Regular section's class (its bridging students attend
+            // it) — read-only reference block, same look as the BRIDGING block. Display only.
+            if (sess.regular_reference) {
+                const rgSect = sess.regular_section || 'Regular section';
+                const timeTxt = (timeSlots[startIdx - 1] && timeSlots[endIdx - 1])
+                    ? `${timeSlots[startIdx - 1]} – ${timeSlots[endIdx - 1]}` : '';
+                const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                pill.classList.add('pill-bridging', 'pill-regular-ref');
+                pill.style.width  = (w - 2) + 'px';
+                pill.style.height = pillH + 'px';
+                pill.style.left   = (leftOff + dayIdx * colWidth + overlapIndex * w + 3) + 'px';
+                pill.style.top    = (topOff  + (startIdx - 1) * rowHeight + 3) + 'px';
+                pill.dataset.dayIdx = dayIdx; pill.dataset.ovIdx = overlapIndex; pill.dataset.ovCnt = overlapCount || 1;
+                pill.dataset.pillKey = `RG_${sess.subjectcode}_${sess.daydesc}_${startIdx}`;
+                pill.title = `${sess.subjectcode} — ${sess.subjectname || ''}\nRegular: ${rgSect}\n${timeTxt}\n` +
+                    `${sess.instructor || 'TBA'} · ${sess.roomname || 'TBA'}\n\n` +
+                    `Class of the regular section ${rgSect}, shown for reference.\nEdit it from section ${rgSect}.`;
+                pill.innerHTML = `<div class="pill-bridging-tag">REGULAR</div>` +
+                    `<div class="pill-subject">${esc(sess.subjectcode)}</div>` +
+                    (pillH >= 70 ? `<div class="pill-bridging-sect">${esc(rgSect)}</div>` : '');
+                pill.onclick = () => {
+                    const msg = `${sess.subjectcode} (${timeTxt}, ${sess.daydesc}) is a class of the regular ` +
+                        `section ${rgSect}, shown here for reference. To change it, open section ${rgSect}.`;
+                    if (window.DSSLive && typeof window.DSSLive.toast === 'function') window.DSSLive.toast(msg);
+                    else if (typeof showValidationModal === 'function') showValidationModal('Regular Class', msg);
                 };
                 wrapper.appendChild(pill);
                 return;
@@ -1768,6 +1825,8 @@ async function triggerDSSLogic() {
 let _dssSuggestSeq = 0;
 
 async function _loadDSSSuggestions(subjCode, labWarn) {
+    // Schedule Monitor (view only): no Add Schedule panel, so no faculty/room recommendations.
+    if (window.SCHEDULE_VIEW_ONLY) return;
     const _seq = ++_dssSuggestSeq;
     // Only the newest request for the subject still on screen may touch the pickers.
     const _isCurrent = () => _seq === _dssSuggestSeq &&
@@ -2758,12 +2817,10 @@ async function _deletePublishedSlice(sd, vid, alsoVids = []) {
             _approveFetch(`/api/schedule/draft_sessions?${q}`).then(r => r.json()),
         ]);
         if (!pub.success) throw new Error(pub.error || 'lookup failed');
-        // Publishing the subject would also retire its pending Draft — never as a side
-        // effect of a delete. Let the user publish or delete that Draft first.
-        if ((drafts.sessions || []).some(s => up(s.subject_code) === code) ||
-                (drafts.removed_subjects || []).map(up).includes(code)) {
+        // A pending removal of the whole subject is its own Draft — finish that first.
+        if ((drafts.removed_subjects || []).map(up).includes(code)) {
             await showValidationModal('Delete Failed',
-                `${code} has a saved Draft that is not published yet. Publish or delete that Draft first, then delete this slice.`);
+                `${code} has a saved removal waiting to be published. Publish it (or undo it) first.`);
             return false;
         }
         const k = String(sd.dbKey || '').split('_');
@@ -2777,6 +2834,26 @@ async function _deletePublishedSlice(sd, vid, alsoVids = []) {
         const _also = new Set((alsoVids || []).map(String).filter(v => v !== String(vid)));
         remaining = remaining.filter(s => !_also.has(String(s.versionid)));
         const removed = remaining.length ? [] : [code];
+        // The subject's Draft slices stay Draft through this republish — Publish retires a
+        // Draft slice only when a published row has its day + start (_consume_published_drafts).
+        // A Draft is a full working copy, so most of those are plain copies of the Published
+        // slice (nothing lost). The one case to stop is a Draft slice on the same day + start
+        // as a Published slice that stays but with a different end, room or faculty — an
+        // unpublished edit of it, which republishing would retire.
+        const _slot = s => `${s.daydesc || s.day || ''}|${s.starttimeid || ''}`;
+        const _same = (a, b) => String(a ?? '') === String(b ?? '');
+        const _kept = new Map(remaining.map(s => [_slot(s), s]));
+        const _clash = (drafts.sessions || []).filter(s => {
+            if (up(s.subject_code) !== code) return false;
+            const k = _kept.get(_slot(s));
+            return !!k && !(_same(k.endtimeid, s.endtimeid) && _same(k.room_id, s.room_id) && _same(k.faculty_id, s.faculty_id));
+        });
+        if (_clash.length) {
+            await showValidationModal('Delete Failed',
+                `${code} has an unpublished Draft change on ${_clash.map(s => s.daydesc || s.day).join(', ')} — ` +
+                'deleting this slice now would undo that change. Approve or delete that Draft first, then delete this slice.');
+            return false;
+        }
 
         const ok = await _confirmLocalRepublishImpact(remaining, prog, yl, ay, sem, sect, removed);
         if (!ok) return false;
@@ -3508,7 +3585,16 @@ window._runManualApproveImpl = async function(opts = {}) {
                           && !(typeof _isPendingEdited === 'function' && _isPendingEdited(c));
     const _changedCands = publishCandidates.filter(p => !_keptPub(p._raw));
     const _keptCands    = publishCandidates.filter(p => _keptPub(p._raw));
-    if (!auto && publishCandidates.length && !_changedCands.length && !removedSubjects.length) {
+    // Published slices of this subject removed from the board while others remain (the
+    // removal of a whole subject is removedSubjects instead). They are a change too: the
+    // subject is published again as the slices that are left, so the removed ones drop out
+    // of the live schedule. Without this, removing one slice of several could never be
+    // published ("Nothing to Publish") and the slice came back on the next reload.
+    const _removedSliceCount = (!currentSubj || !window._removedPublishedOccurrences) ? 0 :
+        Array.from(window._removedPublishedOccurrences.values()).filter(v =>
+            String(v.code || '').toUpperCase() === String(currentSubj).toUpperCase() &&
+            String(v.sectionId) === String(_apSect)).length;
+    if (!auto && publishCandidates.length && !_changedCands.length && !removedSubjects.length && !_removedSliceCount) {
         await showValidationModal('Nothing to Publish',
             'Every slice here is already published and unchanged. Edit a slice (or save a new one) first.');
         return;
@@ -3519,6 +3605,15 @@ window._runManualApproveImpl = async function(opts = {}) {
     let selectedCandidates;
     if (auto || !publishCandidates.length) {
         selectedCandidates = publishCandidates;
+    } else if (!_changedCands.length && _removedSliceCount) {
+        // Only removals: publish the slices that are left (nothing to pick).
+        const okRm = await showConfirmModal(
+            `Publishing will remove ${_removedSliceCount} slice${_removedSliceCount === 1 ? '' : 's'} of ` +
+            `${currentSubj} from this section's live schedule. The other ${_keptCands.length} ` +
+            `slice${_keptCands.length === 1 ? '' : 's'} stay${_keptCands.length === 1 ? 's' : ''} published.\n\nContinue?`,
+            'Publish Slice Removal');
+        if (!okRm) return;
+        selectedCandidates = _keptCands;
     } else {
         const _picked = _changedCands.length ? await _showPublishSelectModal(_changedCands, _keptCands) : [];
         const _pickedSubjects = new Set(_picked.map(p => p.subject));
@@ -4260,7 +4355,7 @@ async function selectRoom(roomId, roomName) {
 }
 
 // Official scheduler: original saturated palette (unchanged)
-const colorPalette = ['#16a085', '#27ae60', '#2980b9', '#8e44ad', '#2c3e50', '#f39c12', '#d35400', '#c0392b'];
+const colorPalette = ['#16a085', '#27ae60', '#2980b9', '#8e44ad', '#2c3e50', '#daa520', '#d35400', '#c0392b'];
 
 // Local scheduler: 16 distinct colors cycled sequentially (not hash-based)
 // so education subjects with similar prefixes never share a color.
@@ -4272,13 +4367,13 @@ const localColorPalette = [
     '#af601a',  // burnt sienna
     '#ff934e',  // brand light orange
     '#935116',  // coffee brown
-    '#d68910',  // deep gold
+    '#daa520',  // deep gold
     '#c0392b',  // warm red
     '#eb984e',  // light apricot
     '#a04000',  // dark rust
     '#dc7633',  // clay orange
     '#7e5109',  // olive brown
-    '#f5b041',  // golden yellow-orange
+    '#daa520',  // golden yellow-orange
     '#ba4a00',  // deep orange-red
     '#e59866',  // dusty peach
     '#873600',  // deep brown-orange

@@ -14,6 +14,7 @@
    
     {% block head %}{% endblock %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/typography.css') }}">{# Montserrat type scale (PUP Brand Guidelines) — keep last #}
 </head>
 
 
@@ -110,6 +111,15 @@
                     </li>
                 </ul>
             </li>
+
+            {% if session.get('role') == 'Program Coordinator' %}
+            <!-- Program Coordinator: view-only look at the schedules the Academic Head is building -->
+            <li class="nav-item {% if current_page == url_for('schedule_monitor') %}active{% endif %}">
+                <a href="{{ url_for('schedule_monitor') }}" class="nav-link">
+                    <i class="fas fa-desktop"></i><span class="nav-label">Schedule Monitor</span>
+                </a>
+            </li>
+            {% endif %}
         </ul>
     </nav>
 
@@ -153,6 +163,7 @@
     <script src="{{ url_for('static', filename='js/profile.dropdown.js') }}"></script>
     <script src="{{ url_for('static', filename='js/ui_dialog.js') }}"></script>
     <script src="{{ url_for('static', filename='js/select_enhance.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/filter_clear.js') }}"></script>
     <script src="{{ url_for('static', filename='js/FACULTY/base.faculty.js') }}"></script>
     <script src="{{ url_for('static', filename='js/responsive.js') }}"></script>
     <script>

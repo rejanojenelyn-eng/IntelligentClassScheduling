@@ -170,8 +170,9 @@ function exportPdf() {
     const win = window.open('', '_blank');
     if (!win) { alert('Popup blocked. Please allow popups for this page.'); return; }
     win.document.write(`<html><head><title>${title}</title>
+    <link rel="stylesheet" href="${location.origin}/static/css/fonts.css">
     <style>
-        body{font-family:Arial,sans-serif;font-size:11px;margin:20px;}
+        body{font-family:'Montserrat',Arial,sans-serif;font-size:11px;margin:20px;}
         h2{text-align:center;color:#800000;margin-bottom:15px;font-size:16px;}
         h3.sec-title{color:#800000;font-size:12px;margin:20px 0 5px;border-left:3px solid #800000;padding-left:8px;}
         table{width:100%;border-collapse:collapse;margin-bottom:10px;}
@@ -180,7 +181,9 @@ function exportPdf() {
     </style></head><body>
     <h2>${title}</h2>
     ${bodyContent}
-    <script>window.print();<\/script>
+    <script>window.onload = function () {
+        (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () { window.print(); });
+    };<\/script>
     </body></html>`);
     win.document.close();
 }

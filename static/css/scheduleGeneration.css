@@ -4,7 +4,7 @@
 
 :root {
     --maroon:       #800000;
-    --maroon-dark:  #4b0a0a;
+    --maroon-dark:  #600000;
     --maroon-light: #9b1b1b;
     --maroon-pale:  #fdf4f4;
     --maroon-tint:  #f5e8e8;
@@ -29,7 +29,7 @@
 * { box-sizing: border-box; }
 
 .schedule-container {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     color: #333;
     padding: 14px 18px;
     width: 100%;
@@ -352,12 +352,12 @@
     width: 15px;
     height: 15px;
     margin-right: 4px;
-    color: #b8860b;
+    color: #daa520;
     cursor: help;
     border-radius: 50%;
 }
 .row-incomplete-flag:focus-visible {
-    outline: 2px solid #b8860b;
+    outline: 2px solid #daa520;
     outline-offset: 2px;
 }
 /* Per-cell marker for the specific unresolved component (Room "TBA", etc.) */
@@ -368,12 +368,12 @@
     width: 15px;
     height: 15px;
     margin-right: 4px;
-    color: #b8860b;
+    color: #daa520;
     cursor: help;
     border-radius: 50%;
     vertical-align: middle;
 }
-.cell-incomplete-flag:focus-visible { outline: 2px solid #b8860b; outline-offset: 2px; }
+.cell-incomplete-flag:focus-visible { outline: 2px solid #daa520; outline-offset: 2px; }
 
 /* ── OUTLINE / ACTIVE BUTTONS ── */
 .outline-btn {
@@ -383,7 +383,7 @@
     padding: 6px 14px;
     border-radius: var(--radius);
     font-size: 12px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     font-weight: 700;
     cursor: pointer;
     transition: var(--transition);
@@ -411,7 +411,7 @@
     padding: 6px 14px;
     border-radius: var(--radius);
     font-size: 12px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     font-weight: 700;
     cursor: pointer;
     display: inline-flex;
@@ -427,7 +427,7 @@
     padding: 9px 16px;
     border-radius: var(--radius);
     font-size: 12px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     font-weight: 700;
     cursor: pointer;
     transition: var(--transition);
@@ -572,7 +572,7 @@
     width: max-content;
     max-width: 300px;
     background: white;
-    border: 1px solid #630100;
+    border: 1px solid #800000;
     border-radius: 4px;
     box-shadow: 0 6px 18px rgba(0,0,0,.18);
     z-index: 500;
@@ -598,7 +598,7 @@
     color: #333;
     outline: none;
 }
-.gen-prog-search-input:focus { border-color: #630100; }
+.gen-prog-search-input:focus { border-color: #800000; }
 .gen-prog-search-input::placeholder { color: #bbb; font-style: italic; }
 .gen-prog-list { max-height: 200px; overflow-y: auto; }
 .gen-prog-option {
@@ -610,8 +610,8 @@
     white-space: nowrap;
 }
 .gen-prog-option:last-child { border-bottom: none; }
-.gen-prog-option:hover { background: #fff8f0; color: #630100; }
-.gen-prog-option strong { color: #630100; font-weight: 900; }
+.gen-prog-option:hover { background: #fff8f0; color: #600000; }
+.gen-prog-option strong { color: #800000; font-weight: 900; }
 
 /* ── VIEW CONTROL ROW (SIS-matching toolbar) ── */
 .view-control-row {
@@ -639,7 +639,7 @@
     align-items: center;
     gap: 6px;
     letter-spacing: 0.3px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     transition: var(--transition);
 }
 .view-toggles .toggle-btn.active,
@@ -673,7 +673,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     letter-spacing: 0.3px;
     transition: var(--transition);
 }
@@ -713,7 +713,7 @@
     color: var(--maroon);
     background: transparent;
     cursor: pointer;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     letter-spacing: 0.3px;
 }
 
@@ -830,7 +830,7 @@
     margin-bottom: 14px;
 }
 .grid-card-header {
-    background: #630100;
+    background: #800000;
     color: #fff;
     padding: 10px 18px;
     font-size: 12px;
@@ -847,7 +847,7 @@
     font-size: 12px;
 }
 .offerings-list-table thead {
-    background: #630100;
+    background: #800000;
     color: #fff;
 }
 .offerings-list-table thead th {
@@ -951,7 +951,7 @@
 .offerings-list-table .regen-lock.is-locked[data-origin="user"] { border-color: #800000; }
 /* Unresolved value (e.g. Room TBA): can't be locked. */
 .offerings-list-table .regen-lock[data-origin="unresolved"] { cursor: not-allowed; opacity: .75; }
-.offerings-list-table .regen-lock:focus-visible { outline: 2px solid #800000; outline-offset: 1px; }
+.offerings-list-table .regen-lock:focus-visible { outline: 2px solid #600000; outline-offset: 1px; }
 .offerings-list-table .preserve-select-wrap {
     display: flex;
     align-items: center;
@@ -997,7 +997,7 @@
     padding: 9px 16px;
     border-radius: var(--radius);
     font-size: 12px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     font-weight: 700;
     cursor: pointer;
     transition: var(--transition);
@@ -1018,7 +1018,7 @@
     padding: 9px 16px;
     border-radius: var(--radius);
     font-size: 12px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     font-weight: 700;
     cursor: pointer;
     transition: var(--transition);
@@ -1048,7 +1048,7 @@
 
 .timetable-grid .time-header,
 .timetable-grid .time-cell {
-    background: #630100 !important;
+    background: #800000 !important;
     color: #fff !important;
     font-weight: 900;
     text-align: center;
@@ -1058,7 +1058,7 @@
 }
 
 .timetable-grid thead tr th {
-    background: #440000;
+    background: #800000;
     color: #fff;
     padding: 10px 6px;
     font-size: 0.78rem;
@@ -1067,7 +1067,7 @@
     border: 1px solid rgba(255,255,255,0.15);
     letter-spacing: 0.5px;
 }
-.timetable-grid thead tr th.time-header { background: #630100; }
+.timetable-grid thead tr th.time-header { background: #800000; }
 
 .timetable-grid td {
     border: 1px solid #e8d0d0;
@@ -1136,7 +1136,7 @@
     animation: slideIn .3s ease;
 }
 
-.toast.toast-warn { background: var(--warning, #d4910f); }
+.toast.toast-warn { background: var(--warning, #daa520); }
 
 @keyframes slideIn {
     from { transform: translateX(100%); opacity: 0; }
@@ -1145,7 +1145,7 @@
 
 /* ── CONFLICT BANNER ── */
 .conflict-banner {
-    background: linear-gradient(135deg, var(--warning), #b87910);
+    background: linear-gradient(135deg, var(--warning), #daa520);
     color: var(--white);
     padding: 12px 16px;
     border-radius: var(--radius);
@@ -1231,7 +1231,7 @@
 .conflict-banner.incomplete-banner .conflict-panel-btn {
     background: #fff;
     color: #7a5c00;
-    border: 1px solid #d9b25c;
+    border: 1px solid #daa520;
 }
 .conflict-banner.incomplete-banner .conflict-panel-btn:hover { background: #fffaf0; }
 
@@ -1372,9 +1372,9 @@
 /* Plain-language shortage notices (no room / no instructor / load limit) */
 .shortage-notices { text-align: left; margin-top: 12px; display: flex; flex-direction: column; gap: 8px;
     max-height: 260px; overflow-y: auto; }
-.shortage-notice { border: 1px solid #f5c6c6; border-left: 4px solid #8b1a1a; background: #fff7f7;
+.shortage-notice { border: 1px solid #f5c6c6; border-left: 4px solid #800000; background: #fff7f7;
     border-radius: 6px; padding: 8px 10px; font-size: 13px; line-height: 1.45; color: #374151; }
-.shortage-title { font-weight: 800; color: #8b1a1a; }
+.shortage-title { font-weight: 800; color: #800000; }
 .shortage-title i { margin-right: 4px; }
 .shortage-subject { font-weight: 700; color: #111827; margin-top: 2px; }
 .shortage-subject span { font-weight: 500; color: #6b7280; }

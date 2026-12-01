@@ -51,7 +51,7 @@ MAX_CODES_PER_HOUR   = 5     # per account, and per reset flow
 IP_WINDOW_MINUTES    = 15
 IP_MAX_REQUESTS      = 10    # new requests + resends from one IP per window
 RETENTION_DAYS       = 7     # old request rows are purged after this
-ALLOWED_ROLES        = ('Faculty', 'Academic Head')   # accounts with a faculty record
+ALLOWED_ROLES        = ('Faculty', 'Academic Head', 'Program Coordinator')   # accounts with a faculty record
 
 
 SEND_IN_BACKGROUND = True    # tests switch this off to send inline

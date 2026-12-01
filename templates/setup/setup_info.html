@@ -8,12 +8,12 @@
     <link href="{{ url_for('static', filename='css/fonts.css') }}" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Montserrat', sans-serif; }
         body { min-height: 100vh; background: #fdfdfd; display: flex; justify-content: center; padding: 50px 20px; }
         .setup-card { width: 100%; max-width: 620px; text-align: center; }
         .setup-card img.logo { width: 90px; margin-bottom: 10px; }
-        .brand-title { color: #4b0a0a; font-weight: 800; font-size: 1.3rem; letter-spacing: 0.5px; }
-        .brand-sub { color: #4b0a0a; font-weight: 700; font-size: 0.75rem; letter-spacing: 1px; margin-bottom: 28px; }
+        .brand-title { color: #800000; font-weight: 800; font-size: 1.3rem; letter-spacing: 0.5px; }
+        .brand-sub { color: #800000; font-weight: 700; font-size: 0.75rem; letter-spacing: 1px; margin-bottom: 28px; }
 
 
         p.step-sub { color: #666; font-size: 1.3rem; margin: 18px 0 28px; }
@@ -43,7 +43,7 @@
         label { display: block; color: #800000; font-weight: 800; font-size: 0.75rem; letter-spacing: 1px; margin-bottom: 8px; }
         input[type="text"], input[type="email"], input[type="tel"] {
             width: 100%; padding: 15px 18px; border: none; border-radius: 8px;
-            background: linear-gradient(90deg, #4b0a0a 0%, #b22222 100%);
+            background: linear-gradient(90deg, #800000 0%, #b22222 100%);
             color: #fff; font-size: 1rem; outline: none;
         }
         input[readonly] { opacity: 0.75; cursor: not-allowed; }
@@ -58,8 +58,9 @@
             padding: 13px 40px; border: 2px solid #800000; border-radius: 8px; background: #fff;
             color: #800000; font-weight: 800; font-size: 1rem; cursor: pointer; transition: 0.2s;
         }
-        .btn-continue:hover { background: #800000; color: #fff; }
+        .btn-continue:hover { background: #600000; color: #fff; }
     </style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/typography.css') }}">{# Montserrat type scale (PUP Brand Guidelines) — keep last #}
 </head>
 <body>
     <div class="setup-card">

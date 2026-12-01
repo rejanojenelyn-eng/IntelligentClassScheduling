@@ -51,7 +51,7 @@
 .card-green { box-shadow: 0 10px 30px rgba(40, 167, 69, 0.12); }
 .card-orange { box-shadow: 0 10px 30px rgba(253, 126, 20, 0.12); }
 .card-blue { box-shadow: 0 10px 30px rgba(0, 123, 255, 0.12); }
-.card-yellow { box-shadow: 0 10px 30px rgba(255, 193, 7, 0.15); }
+.card-yellow { box-shadow: 0 10px 30px rgba(255, 223, 0, 0.15); }
 .card-purple { box-shadow: 0 10px 30px rgba(111, 66, 193, 0.12); }
 .card-pink { box-shadow: 0 10px 30px rgba(232, 62, 140, 0.12); }
 .card-red { box-shadow: 0 10px 30px rgba(220, 53, 69, 0.12); }
@@ -66,7 +66,7 @@
 .card-green .card-icon { color: #28a745; }
 .card-orange .card-icon { color: #fd7e14; }
 .card-blue .card-icon { color: #007bff; }
-.card-yellow .card-icon { color: #ffc107; }
+.card-yellow .card-icon { color: #ffdf00; }
 .card-purple .card-icon { color: #6f42c1; }
 .card-pink .card-icon { color: #e83e8c; }
 .card-red .card-icon { color: #dc3545; }
@@ -100,9 +100,9 @@
 
 /* Added: Hover effect triggered when the parent card is hovered */
 .report-card:hover .btn-generate {
-    background-color: #800000;
+    background-color: #600000;
     transform: scale(1.05);
-    box-shadow: 0 4px 10px rgba(128, 0, 0, 0.3);
+    box-shadow: 0 4px 10px rgba(96, 0, 0, 0.3);
 }
 /* Modal Styling */
 .rpt-modal {

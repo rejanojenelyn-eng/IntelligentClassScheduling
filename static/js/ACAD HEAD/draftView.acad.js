@@ -20,7 +20,7 @@ function _sortDaysStr(daysStr) {
 
     const DAYS_FULL = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
     const GRID_ORIGIN = 7 * 60 + 30;
-    const COLORS = ['#16a085','#27ae60','#2980b9','#8e44ad','#2c3e50','#d35400','#c0392b','#f39c12','#1abc9c','#8e44ad'];
+    const COLORS = ['#16a085','#27ae60','#2980b9','#8e44ad','#2c3e50','#d35400','#c0392b','#daa520','#1abc9c','#8e44ad'];
 
     function subjColor(code) {
         let h = 0;
@@ -174,7 +174,7 @@ function _sortDaysStr(daysStr) {
             return `
             <tr>
                 <td>${lines(instructors)}</td>
-                <td style="font-weight:800;color:#630100;">${r.subject_code || '—'}</td>
+                <td style="font-weight:800;color:#800000;">${r.subject_code || '—'}</td>
                 <td>${r.description || r.subject_name || '—'}</td>
                 <td>${r.lec_hours || 0}</td>
                 <td>${r.lab_hours || 0}</td>
@@ -392,7 +392,7 @@ function _sortDaysStr(daysStr) {
             const box = document.createElement('div');
             box.style.cssText = 'background:#fff;border-radius:8px;padding:26px 28px;max-width:440px;width:92%;box-shadow:0 6px 32px rgba(0,0,0,0.22);font-family:inherit;';
             const t = document.createElement('div');
-            t.style.cssText = 'font-size:0.82rem;font-weight:900;color:#630100;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:10px;';
+            t.style.cssText = 'font-size:0.82rem;font-weight:900;color:#800000;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:10px;';
             t.textContent = title || 'Confirm';
             const m = document.createElement('div');
             m.style.cssText = 'font-size:0.83rem;color:#444;margin-bottom:20px;line-height:1.6;white-space:pre-wrap;';
@@ -404,7 +404,7 @@ function _sortDaysStr(daysStr) {
             cancel.style.cssText = 'padding:8px 20px;background:#fff;border:1.5px solid #ccc;border-radius:6px;cursor:pointer;font-size:0.82rem;color:#555;font-family:inherit;';
             const ok = document.createElement('button');
             ok.textContent = 'Confirm';
-            ok.style.cssText = 'padding:8px 22px;background:#630100;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.82rem;font-weight:700;font-family:inherit;';
+            ok.style.cssText = 'padding:8px 22px;background:#800000;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.82rem;font-weight:700;font-family:inherit;';
             cancel.onclick = () => { overlay.remove(); resolve(false); };
             ok.onclick     = () => { overlay.remove(); resolve(true);  };
             row.appendChild(cancel); row.appendChild(ok);

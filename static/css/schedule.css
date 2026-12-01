@@ -7,7 +7,7 @@
 }
 
 .schedule-header h1 {
-    color: #630100;
+    color: #800000;
     font-weight: 800;
     font-size: 2.2rem;
     margin-bottom: 25px;
@@ -36,13 +36,13 @@
 }
 
 .sched-tab-btn.active {
-    background: #630100;
+    background: #800000;
     color: white;
 }
 
 .sched-tab-btn.inactive {
     background: #fdf2f2;
-    color: #630100;
+    color: #800000;
     border: 1px solid #e2d1d1;
 }
 
@@ -53,11 +53,11 @@
 /* Placeholder Box */
 .placeholder-box {
     background: #fdf2f2;
-    border: 2px dashed #630100;
+    border: 2px dashed #800000;
     padding: 50px;
     text-align: center;
     border-radius: 8px;
-    color: #630100;
+    color: #800000;
 }
 
 .placeholder-box h2 {
@@ -108,7 +108,7 @@
 }
 
 .manual-header-row h1 {
-    color: #630100;
+    color: #800000;
     font-weight: 900;
     font-size: 1.8rem;
     margin: 0;
@@ -130,10 +130,10 @@
 
 .header-tools-icons i {
     font-size: 1.1rem;
-    color: #630100;
+    color: #800000;
     margin-left: 6px;
     cursor: pointer;
-    border: 1.5px solid #630100;
+    border: 1.5px solid #800000;
     border-radius: 6px;
     padding: 7px 9px;
     transition: 0.2s;
@@ -196,7 +196,7 @@
 .form-row-editor label {
     display: block;
     font-weight: 800;
-    color: #630100;
+    color: #800000;
     font-size: 0.75rem;
     margin-bottom: 6px;
     text-transform: uppercase;
@@ -205,7 +205,7 @@
 /* Inputs - Refined */
 .input-maroon {
     width: 100%;
-    background-color: #630100;
+    background-color: #800000;
     color: white;
     border: none;
     padding: 10px 12px;
@@ -224,7 +224,7 @@
 }
 
 .read-only-maroon {
-    background-color: #630100;
+    background-color: #800000;
     color: white;
     padding: 10px 12px;
     border-radius: 6px;
@@ -242,7 +242,7 @@
 }
 
 .summary-title-red {
-    color: #630100;
+    color: #800000;
     font-weight: 900;
     font-size: 0.8rem;
     margin-bottom: 10px;
@@ -252,8 +252,8 @@
 
 .summary-white-box {
     background: #fdf2f2;
-    border: 1px solid #630100;
-    color: #630100;
+    border: 1px solid #800000;
+    color: #800000;
     border-radius: 6px;
     padding: 15px;
     font-size: 0.8rem;
@@ -270,7 +270,7 @@
 }
 
 .btn-confirm-dark {
-    background: #630100;
+    background: #800000;
     color: white;
     width: 100%;
     border: none;
@@ -284,7 +284,7 @@
 }
 
 .btn-confirm-dark:hover {
-    background: #4b0a0a;
+    background: #600000;
 }
 
 /* Right Panel (Timetable) - Highly Spaced and Organized */
@@ -298,7 +298,7 @@
 .building-tabs-container {
     display: flex;
     gap: 8px;
-    background: #630100;
+    background: #800000;
     padding: 12px 15px;
     border-radius: 8px 8px 0 0;
     overflow-x: auto;
@@ -322,7 +322,7 @@
 
 .bldg-tab.active {
     background: white;
-    color: #630100;
+    color: #800000;
     border-color: white;
 }
 
@@ -351,7 +351,7 @@
 }
 
 .floor-select {
-    background: #630100;
+    background: #800000;
     color: white;
     border: none;
     font-size: 0.75rem;
@@ -374,8 +374,8 @@
 
 .room-pill {
     background: #fff;
-    color: #630100;
-    border: 1.5px solid #630100;
+    color: #800000;
+    border: 1.5px solid #800000;
     padding: 8px 0;
     width: 100%;
     text-align: center;
@@ -388,7 +388,7 @@
 }
 
 .room-pill:hover {
-    background: #630100;
+    background: #600000;
     color: white;
     transform: translateY(-2px);
 }
@@ -407,7 +407,7 @@
 }
 
 .timetable th {
-    background: #630100;
+    background: #800000;
     color: white;
     font-size: 0.8rem;
     font-weight: 800;
@@ -415,7 +415,7 @@
     position: sticky;
     top: 0;
     z-index: 10;
-    border: 1px solid #7a0b0b;
+    border: 1px solid #800000;
     letter-spacing: 1px;
 }
 
@@ -429,10 +429,10 @@
 .time-col {
     width: 80px;
     font-weight: 800;
-    color: #630100;
+    color: #800000;
     font-size: 0.8rem;
     background: #fdf2f2;
-    border-right: 2px solid #630100 !important;
+    border-right: 2px solid #800000 !important;
 }
 
 /* Alternate row colors for better readability */
@@ -450,8 +450,8 @@
 
 .btn-outline-dark {
     background: white;
-    color: #630100;
-    border: 2px solid #630100;
+    color: #800000;
+    border: 2px solid #800000;
     padding: 10px 25px;
     font-weight: 800;
     border-radius: 6px;
@@ -460,7 +460,7 @@
 }
 
 .btn-solid-dark {
-    background: #630100;
+    background: #800000;
     color: white;
     border: none;
     padding: 10px 35px;

@@ -2571,7 +2571,7 @@ async function selectRoom(roomId, roomName) {
                     textEl.textContent = `"${roomName}" is not a Laboratory room. ${needed}h of lab hours still need a Laboratory room.`;
                 } else {
                     textEl.textContent = `"${roomName}" is not a Laboratory room. Lab hours are already covered by another session.`;
-                    labWarnEl.style.color = '#c8860a';
+                    labWarnEl.style.color = '#daa520';
                 }
             }
         } else {
@@ -2596,7 +2596,7 @@ const colorPalette = [
     '#7B1FA2',  // vivid purple
     '#C62828',  // vivid red
     '#E65100',  // vivid deep orange
-    '#F9A825',  // vivid amber
+    '#DAA520',  // vivid amber
     '#00838F',  // vivid teal
     '#AD1457',  // vivid pink
 ];
@@ -2670,7 +2670,7 @@ async function _showFirstViolation(violations) {
             : '';
 
         const badge = rule
-            ? `<span style="display:inline-block;background:#7b1a1a;color:#fff;font-size:10px;font-weight:700;` +
+            ? `<span style="display:inline-block;background:#800000;color:#fff;font-size:10px;font-weight:700;` +
               `letter-spacing:0.5px;padding:2px 7px;border-radius:4px;margin-bottom:6px;">${rule}</span> `
             : '';
 
@@ -2680,10 +2680,10 @@ async function _showFirstViolation(violations) {
 
         const prevStyle = idx === 0
             ? 'background:#ddd;color:#999;cursor:default;'
-            : 'background:#7b1a1a;color:#fff;cursor:pointer;';
+            : 'background:#800000;color:#fff;cursor:pointer;';
         const nextStyle = idx === total - 1
             ? 'background:#ddd;color:#999;cursor:default;'
-            : 'background:#7b1a1a;color:#fff;cursor:pointer;';
+            : 'background:#800000;color:#fff;cursor:pointer;';
 
         const nav = total > 1 ? `
             <div style="display:flex;gap:8px;margin-top:12px;">

@@ -315,7 +315,7 @@ async function onSectionChange() {
 
 
 /* ---- Color palette ---- */
-const colorPalette = ['#16a085','#27ae60','#2980b9','#8e44ad','#2c3e50','#f39c12','#d35400','#c0392b'];
+const colorPalette = ['#16a085','#27ae60','#2980b9','#8e44ad','#2c3e50','#daa520','#d35400','#c0392b'];
 function getSubjectColor(code) {
     let h = 0;
     for (let i = 0; i < (code || '').length; i++) h = code.charCodeAt(i) + ((h << 5) - h);
@@ -843,7 +843,7 @@ function _showOverlayRestoreModal(title, message, primaryLabel, cancelLabel, sho
         modal.style.cssText = 'background:#fff;border-radius:10px;max-width:460px;width:92%;box-shadow:0 12px 40px rgba(0,0,0,0.22);overflow:hidden;font-family:inherit;';
 
         const header = document.createElement('div');
-        header.style.cssText = 'padding:14px 20px;background:#630100;color:#fff;display:flex;align-items:center;gap:10px;font-size:0.9rem;font-weight:900;letter-spacing:0.3px;text-transform:uppercase;';
+        header.style.cssText = 'padding:14px 20px;background:#800000;color:#fff;display:flex;align-items:center;gap:10px;font-size:0.9rem;font-weight:900;letter-spacing:0.3px;text-transform:uppercase;';
         header.innerHTML = '<i class="fas fa-undo-alt"></i> ' + title;
 
         const body = document.createElement('div');
@@ -874,9 +874,9 @@ function _showOverlayRestoreModal(title, message, primaryLabel, cancelLabel, sho
 
         const confirmBtn = document.createElement('button');
         confirmBtn.innerHTML = '<i class="fas fa-undo-alt"></i> ' + primaryLabel;
-        confirmBtn.style.cssText = 'padding:9px 22px;border-radius:6px;border:none;background:#630100;color:#fff;font-weight:800;font-size:0.75rem;letter-spacing:1px;text-transform:uppercase;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-family:inherit;';
-        confirmBtn.onmouseover = () => { confirmBtn.style.background = '#7a0100'; };
-        confirmBtn.onmouseout  = () => { confirmBtn.style.background = '#630100'; };
+        confirmBtn.style.cssText = 'padding:9px 22px;border-radius:6px;border:none;background:#800000;color:#fff;font-weight:800;font-size:0.75rem;letter-spacing:1px;text-transform:uppercase;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-family:inherit;';
+        confirmBtn.onmouseover = () => { confirmBtn.style.background = '#600000'; };
+        confirmBtn.onmouseout  = () => { confirmBtn.style.background = '#800000'; };
         confirmBtn.onclick = () => { overlay.remove(); resolve(true); };
 
         actions.appendChild(cancelBtn);

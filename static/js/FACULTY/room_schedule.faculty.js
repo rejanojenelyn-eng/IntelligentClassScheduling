@@ -1007,8 +1007,8 @@ function _renderAvailRooms(rooms, start, end, hasTimeFilter, conflicts) {
         if (conflicts.faculty_conflict) warnings.push(`<b>Faculty Conflict:</b> ${conflicts.faculty_detail}`);
         if (conflicts.section_conflict) warnings.push(`<b>Section Conflict:</b> ${conflicts.section_detail}`);
         if (warnings.length) {
-            conflictBanner = `<div style="background:#fff8e1;border:1.5px solid #f0a500;border-radius:10px;padding:12px 15px;margin-bottom:14px;font-size:0.78rem;color:#7a5200;">
-                <div style="font-weight:800;margin-bottom:5px;display:flex;align-items:center;gap:7px;"><i class="fas fa-triangle-exclamation" style="color:#f0a500;"></i> SCHEDULE CONFLICT AT THIS TIME</div>
+            conflictBanner = `<div style="background:#fff8e1;border:1.5px solid #daa520;border-radius:10px;padding:12px 15px;margin-bottom:14px;font-size:0.78rem;color:#7a5200;">
+                <div style="font-weight:800;margin-bottom:5px;display:flex;align-items:center;gap:7px;"><i class="fas fa-triangle-exclamation" style="color:#daa520;"></i> SCHEDULE CONFLICT AT THIS TIME</div>
                 ${warnings.join('<br>')}
                 <div style="margin-top:8px;font-size:0.71rem;opacity:.8;">Rooms below are physically available, but you already have a commitment at this time.</div>
             </div>`;
@@ -1060,13 +1060,13 @@ function _renderAvailRooms(rooms, start, end, hasTimeFilter, conflicts) {
                 // No Day/Time filter yet → the card first shows the room's schedule;
                 // Request is offered from there, after the schedule has been seen.
                 const requestHint = hasConflict
-                    ? `<div class="frs-avail-request-hint" style="color:#f0a500;"><i class="fas fa-triangle-exclamation"></i> Conflict — Cannot Request</div>`
+                    ? `<div class="frs-avail-request-hint" style="color:#daa520;"><i class="fas fa-triangle-exclamation"></i> Conflict — Cannot Request</div>`
                     : hasTimeFilter
                         ? `<div class="frs-avail-request-hint"><i class="fas fa-plus-circle"></i> Request</div>`
                         : `<div class="frs-avail-request-hint"><i class="fas fa-calendar-alt"></i> View Schedule</div>`;
                 html += `
                 <div class="frs-avail-card frs-avail-card-clickable"${cardStyle} title="${cardTitle}" ${clickAttr(r)}>
-                    ${hasTimeFilter ? `<div class="frs-avail-dot"${hasConflict ? ' style="background:#f0a500;"' : ''}></div>` : ''}
+                    ${hasTimeFilter ? `<div class="frs-avail-dot"${hasConflict ? ' style="background:#daa520;"' : ''}></div>` : ''}
                     <div class="frs-avail-card-top">
                         <div class="frs-avail-room-name">${_esc(r.roomname || '')}</div>
                         ${badgeOf(r)}
@@ -1216,8 +1216,8 @@ function _showConflictBlock() {
     }
     el.innerHTML = `
         <div style="background:#fff;border-radius:10px;max-width:440px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,.28);overflow:hidden;">
-            <div style="background:#fff3cd;border-bottom:2px solid #f0a500;padding:14px 18px;display:flex;align-items:center;gap:10px;">
-                <i class="fas fa-triangle-exclamation" style="color:#f0a500;font-size:1.2rem;flex-shrink:0;"></i>
+            <div style="background:#fff3cd;border-bottom:2px solid #daa520;padding:14px 18px;display:flex;align-items:center;gap:10px;">
+                <i class="fas fa-triangle-exclamation" style="color:#daa520;font-size:1.2rem;flex-shrink:0;"></i>
                 <span style="font-weight:800;font-size:0.88rem;color:#7a5200;letter-spacing:.3px;">SCHEDULE CONFLICT AT THIS TIME</span>
             </div>
             <div style="padding:16px 18px;font-size:0.82rem;color:#333;line-height:1.6;">

@@ -1,16 +1,16 @@
 /* ===== BRAND TOKENS (match the system GUI) — edit colors here ===== */
 :root {
   --maroon: #800000;
-  --maroon-dark: #5a0000;
+  --maroon-dark: #600000;
   --maroon-light: #a83a3a;
   --crimson: #9b1c1c;
-  --gold: #f2c230;
+  --gold: #daa520;
   --bg: #f6f2f1;
   --card: #ffffff;
   --text: #2b1d1d;
   --muted: #6e5f5f;
   --radius: 18px;
-  --font: 'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font: 'Montserrat', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -38,8 +38,8 @@ nav a:hover { opacity: 1; border-color: var(--gold); }
 .hero {
   min-height: 88vh; display: grid; place-items: center; padding: 3rem 5%;
   background:
-    linear-gradient(135deg, rgba(90,0,0,.92), rgba(155,28,28,.85)),
-    radial-gradient(circle at 20% 20%, #a83a3a, #3a0000);
+    linear-gradient(135deg, rgba(128,0,0,.92), rgba(155,28,28,.85)),
+    radial-gradient(circle at 20% 20%, #a83a3a, #800000);
 }
 .hero-card {
   display: grid; grid-template-columns: 1fr 1.4fr; max-width: 1000px; width: 100%;
@@ -72,7 +72,7 @@ nav a:hover { opacity: 1; border-color: var(--gold); }
 .grid.four { grid-template-columns: repeat(4, 1fr); }
 .grid.five { grid-template-columns: repeat(5, 1fr); }
 
-.card { background: var(--card); border-radius: var(--radius); padding: 2rem; box-shadow: 0 6px 24px rgba(90,0,0,.08); }
+.card { background: var(--card); border-radius: var(--radius); padding: 2rem; box-shadow: 0 6px 24px rgba(128,0,0,.08); }
 .card h3 { color: var(--maroon); margin-bottom: .6rem; }
 .card.maroon { background: linear-gradient(135deg, var(--maroon-dark), var(--crimson)); color: #fff; }
 .card.maroon h3 { color: var(--gold); }
@@ -83,21 +83,21 @@ nav a:hover { opacity: 1; border-color: var(--gold); }
 
 /* ===== FEATURES ===== */
 .feature { background: var(--bg); border-radius: var(--radius); padding: 1.6rem; border-bottom: 4px solid var(--maroon); transition: .25s; }
-.feature:hover { transform: translateY(-6px); box-shadow: 0 12px 28px rgba(90,0,0,.18); }
+.feature:hover { transform: translateY(-6px); box-shadow: 0 12px 28px rgba(96,0,0,.18); }
 .ico { font-size: 1.7rem; }
 .feature h3 { color: var(--maroon); font-size: 1rem; margin: .5rem 0 .3rem; }
 .feature p { font-size: .85rem; color: var(--muted); }
 
 /* ===== STEPS ===== */
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2rem; counter-reset: s; }
-.step { background: var(--card); border-radius: var(--radius); padding: 1.8rem 1.4rem; box-shadow: 0 6px 24px rgba(90,0,0,.08); position: relative; }
+.step { background: var(--card); border-radius: var(--radius); padding: 1.8rem 1.4rem; box-shadow: 0 6px 24px rgba(128,0,0,.08); position: relative; }
 .step b { display: inline-grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: var(--maroon); color: var(--gold); font-size: .95rem; margin-bottom: .8rem; border: 3px solid var(--maroon-light); }
 .step h3 { color: var(--maroon); font-size: 1rem; }
 .step p { font-size: .85rem; color: var(--muted); margin-top: .3rem; }
 
 /* ===== PREVIEW ===== */
 .shot { max-width: 900px; margin: auto; }
-.shot img { border-radius: 14px; box-shadow: 0 20px 50px rgba(90,0,0,.3); border: 1px solid #ddd; }
+.shot img { border-radius: 14px; box-shadow: 0 20px 50px rgba(128,0,0,.3); border: 1px solid #ddd; }
 .shot-title { margin-top: 3.5rem; }
 .shot figcaption { text-align: center; margin-top: 1rem; color: var(--muted); font-size: .9rem; }
 
@@ -152,7 +152,7 @@ footer .small { opacity: .65; font-size: .8rem; margin-top: .6rem; }
 /* Hero: building photo under the maroon gradient */
 .hero {
   background:
-    linear-gradient(135deg, rgba(90,0,0,.90), rgba(155,28,28,.78)),
+    linear-gradient(135deg, rgba(128,0,0,.90), rgba(155,28,28,.78)),
     url('../assets/campus/campus-building.jpg') center / cover no-repeat;
 }
 
@@ -166,14 +166,14 @@ footer .small { opacity: .65; font-size: .8rem; margin-top: .6rem; }
 /* Objectives: sunset photo under a dark maroon gradient, light text */
 .objectives-bg {
   background-image:
-    linear-gradient(180deg, rgba(58,0,0,.88), rgba(90,0,0,.80) 55%, rgba(58,0,0,.92)),
+    linear-gradient(180deg, rgba(128,0,0,.88), rgba(128,0,0,.80) 55%, rgba(128,0,0,.92)),
     url('../assets/campus/campus-sunset.jpg');
   background-position: center 75%;
 }
 .objectives-bg .title { color: #fff; }
 .objectives-bg .eyebrow { color: var(--gold); }
 .objectives-bg .metric {
-  background: rgba(255,255,255,.10); border: 1px solid rgba(242,194,48,.45);
+  background: rgba(255,255,255,.10); border: 1px solid rgba(218,165,32,.45);
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
 }
 
@@ -184,12 +184,12 @@ footer .small { opacity: .65; font-size: .8rem; margin-top: .6rem; }
     url('../assets/campus/campus-building.jpg');
   background-position: center 30%;
 }
-.team-bg .member { background: var(--card); border-radius: var(--radius); padding: 1.6rem 1rem; box-shadow: 0 6px 24px rgba(90,0,0,.10); }
+.team-bg .member { background: var(--card); border-radius: var(--radius); padding: 1.6rem 1rem; box-shadow: 0 6px 24px rgba(128,0,0,.10); }
 
 /* Footer: sunset photo, dark overlay */
 .footer-bg {
   background:
-    linear-gradient(rgba(58,0,0,.90), rgba(58,0,0,.94)),
+    linear-gradient(rgba(128,0,0,.90), rgba(128,0,0,.94)),
     url('../assets/campus/campus-sunset.jpg') center 80% / cover no-repeat;
 }
 
@@ -210,7 +210,7 @@ nav a.nav-login:hover { background: #fff; }
 .hero-right .hint { font-size: .8rem; opacity: .75; margin: 1.2rem 0 0; }
 .btn-maroon { background: var(--maroon); color: #fff; margin-left: .6rem; display: inline-block; }
 .btn-maroon:hover { background: var(--maroon-dark); }
-.persona { background: var(--card); border-radius: var(--radius); padding: 1.8rem 1.4rem; border-top: 4px solid var(--maroon); box-shadow: 0 6px 24px rgba(90,0,0,.10); }
+.persona { background: var(--card); border-radius: var(--radius); padding: 1.8rem 1.4rem; border-top: 4px solid var(--maroon); box-shadow: 0 6px 24px rgba(128,0,0,.10); }
 .persona h3 { color: var(--maroon); font-size: 1.05rem; margin: .5rem 0 .4rem; }
 .persona p { font-size: .88rem; color: var(--muted); }
 .roles-cta { text-align: center; margin-top: 2.2rem; font-weight: 500; }
@@ -225,7 +225,7 @@ nav a.nav-login:hover { background: #fff; }
 
 /* ===== HOW IT WORKS FLOW ===== */
 .flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; }
-.flow-step { background: var(--card); border-radius: var(--radius); padding: 1.6rem 1.4rem; box-shadow: 0 6px 24px rgba(90,0,0,.08); border-top: 4px solid var(--maroon); }
+.flow-step { background: var(--card); border-radius: var(--radius); padding: 1.6rem 1.4rem; box-shadow: 0 6px 24px rgba(128,0,0,.08); border-top: 4px solid var(--maroon); }
 .flow-step b { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--maroon); color: var(--gold); font-size: .95rem; }
 .flow-step h3 { color: var(--maroon); font-size: 1.05rem; margin: .6rem 0 .3rem; }
 .flow-step p, .flow-step li { font-size: .88rem; color: var(--muted); }
@@ -242,17 +242,17 @@ nav a.nav-login:hover { background: #fff; }
   background: linear-gradient(180deg, #fbf7f7, #f7f0f0);
   border-radius: 18px; border: 0; border-bottom: 5px solid var(--maroon);
   padding: 1.6rem 1.6rem 1.9rem; text-align: left;
-  box-shadow: 0 2px 12px rgba(90,0,0,.07);
+  box-shadow: 0 2px 12px rgba(128,0,0,.07);
   transition: transform .25s, box-shadow .25s;
 }
-.fcard:hover { transform: translateY(-6px); box-shadow: 0 14px 30px rgba(90,0,0,.16); }
+.fcard:hover { transform: translateY(-6px); box-shadow: 0 14px 30px rgba(96,0,0,.16); }
 .fico {
   display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%;
   background: radial-gradient(circle at 38% 32%, #fff3f4 0%, #fcdde1 70%, #f9d0d6 100%);
   margin: 0 0 1rem -.2rem;
 }
 .fico svg { width: 58px; height: 58px; }
-.fcard h3 { color: #8b0000; font-size: 1.3rem; font-weight: 700; line-height: 1.25; margin: 0 0 .6rem; }
+.fcard h3 { color: #800000; font-size: 1.3rem; font-weight: 700; line-height: 1.25; margin: 0 0 .6rem; }
 .fcard p { color: #5f5555; font-size: .98rem; line-height: 1.6; }
 .roles-bg .fcard { background: linear-gradient(180deg, #fffafa, #f9f2f2); }
 @media (max-width: 680px) {

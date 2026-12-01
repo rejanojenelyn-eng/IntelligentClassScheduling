@@ -12,7 +12,7 @@
 
 
 const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-const PALETTE = ['#16a085','#27ae60','#2980b9','#8e44ad','#2c3e50','#f39c12','#d35400','#c0392b'];
+const PALETTE = ['#16a085','#27ae60','#2980b9','#8e44ad','#2c3e50','#daa520','#d35400','#c0392b'];
 
 
 let _sessions      = [];   // own schedule sessions, Draft-preferred (one row per meeting-day)
@@ -373,7 +373,7 @@ function renderAssignment() {
 
 
     const makeRow = row => `<tr>
-        <td style="font-weight:800;color:#630100;">${row.subjectcode}</td>
+        <td style="font-weight:800;color:#800000;">${row.subjectcode}</td>
         <td>${row.subjectname}</td>
         <td>${row.units ?? '—'}</td>
         <td>${row.year_section}</td>

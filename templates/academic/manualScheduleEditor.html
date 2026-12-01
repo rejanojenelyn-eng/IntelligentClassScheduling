@@ -1,29 +1,67 @@
-{% extends "academic/base.html" %}
+{# Manual Editor (Academic Head) or, with view_only, the Program Coordinator's Schedule
+   Monitor — same page, Faculty sidebar, everything that changes data hidden (and refused
+   by the server anyway: every save / approve / delete / assign endpoint is Academic Head only). #}
+{% extends base_layout|default('academic/base.html') %}
 
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/schedule.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/manualSchedule.css') }}">
+{% if view_only %}
+<script>document.documentElement.classList.add('ms-view-only'); window.SCHEDULE_VIEW_ONLY = true;</script>
+<style>
+    /* ── Schedule Monitor (view only): no Add Schedule panel, Local Scheduler, Drafts,
+       Version History, Approve, undo/redo, delete ×, Add Section or curriculum switch.
+       Hidden, not removed: the page's scripts still read those elements. ── */
+    html.ms-view-only #msRightPanel,
+    html.ms-view-only .ms-splitter[data-split="right"],
+    html.ms-view-only .ms-rail[data-rail="right"],
+    html.ms-view-only .sched-mode-toggle,
+    html.ms-view-only .btn-hdr-autogen,
+    html.ms-view-only #tab-drafts,
+    html.ms-view-only #tab-history,
+    html.ms-view-only #mnavUndoIcon,
+    html.ms-view-only #mnavRedoIcon,
+    html.ms-view-only #btnApproveAllSchedules,
+    html.ms-view-only .btn-approve-all-main,
+    html.ms-view-only .pill-drop-btn,
+    html.ms-view-only .sess-table .st-c-del,
+    html.ms-view-only .bc-add-sect,
+    html.ms-view-only #cg-curr-menu { display: none !important; }
+    html.ms-view-only #cg-cy-label { pointer-events: none; cursor: default; }
+    @media (min-width: 1025px) {
+        html.ms-view-only .center-right-col > .manual-nav-bar { margin-right: 0 !important; }
+    }
+    /* Nothing opens for editing: plain cursor on subjects, calendar blocks and table rows. */
+    html.ms-view-only .subj-item,
+    html.ms-view-only #gridWrapper .schedule-pill,
+    html.ms-view-only .sess-table tbody tr { cursor: default !important; }
+    html.ms-view-only .sm-viewonly-tag { display: inline-flex; align-items: center; gap: 6px; font-size: .66rem;
+        font-weight: 700; letter-spacing: .06em; color: #800000; background: #f6e3e3; border-radius: 999px;
+        padding: 5px 12px; white-space: nowrap; }
+    html.ms-view-only .sm-viewonly-note { font-size: .72rem; color: #777; }
+</style>
+{% endif %}
 <style>
     /* ── DSS dropdown styles ── */
     .dss-select-wrapper { position: relative; width: 100%; }
     .dss-select-trigger {
         display: flex; justify-content: space-between; align-items: center;
-        padding: 7px 10px; background: #630100; color: white;
+        padding: 7px 10px; background: #800000; color: white;
         border-radius: 4px; font-size: 0.8rem; font-weight: 700;
         cursor: pointer; user-select: none; box-sizing: border-box;
     }
-    .dss-select-trigger:hover { background: #7a0100; }
+    .dss-select-trigger:hover { background: #600000; }
     .dss-caret { font-size: 0.7rem; opacity: 0.75; margin-left: 6px; flex-shrink: 0; }
     .dss-menu {
         position: absolute; top: calc(100% + 3px); left: 0; right: 0;
-        background: white; border: 1px solid #630100; border-radius: 4px;
+        background: white; border: 1px solid #800000; border-radius: 4px;
         box-shadow: 0 6px 18px rgba(0,0,0,0.18); max-height: 280px;
         overflow-y: auto; z-index: 300; display: none;
     }
     .dss-search-box { padding: 6px 8px; border-bottom: 1px solid #e8e8e8; background: #fafafa; }
     .dss-search-input { width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1px solid #ddd;
         border-radius: 3px; font-size: 0.73rem; color: #333; outline: none; }
-    .dss-search-input:focus { border-color: #630100; }
+    .dss-search-input:focus { border-color: #800000; }
     .dss-search-input::placeholder { color: #bbb; font-style: italic; }
     .dss-section-header { padding: 6px 12px; font-size: 0.62rem; font-weight: 900;
         letter-spacing: 1.2px; text-transform: uppercase; position: sticky; top: 0; }
@@ -32,7 +70,7 @@
     .dss-section-header.optional { background: #e65100; color: white; border-top: 2px solid #bf360c; border-bottom: 2px solid #bf360c; }
     .dss-option { padding: 7px 12px 7px 18px; font-size: 0.8rem; color: #333; cursor: pointer; border-bottom: 1px solid #f0f0f0; }
     .dss-option:last-child { border-bottom: none; }
-    .dss-option:hover { background: #fff3e0; color: #630100; font-weight: 700; }
+    .dss-option:hover { background: #fff3e0; color: #600000; font-weight: 700; }
     .dss-option.recommended-item { background: #fce4ec; }
     .dss-option.recommended-item:hover { background: #f8bbd0; color: #880e4f; font-weight: 700; }
     .dss-option.optional-item { background: #fff3e0; }
@@ -63,13 +101,13 @@
 
     /* ── Pill editing highlight ── */
     .schedule-pill.pill-editing {
-        outline: 3px solid #ffc107; outline-offset: 2px; z-index: 15 !important;
-        box-shadow: 0 0 0 5px rgba(255,193,7,0.35), 2px 2px 6px rgba(0,0,0,0.2);
+        outline: 3px solid #ffdf00; outline-offset: 2px; z-index: 15 !important;
+        box-shadow: 0 0 0 5px rgba(255,223,0,0.35), 2px 2px 6px rgba(0,0,0,0.2);
     }
     /* ── Slice-selected pill highlight — gold ring matching faculty highlight theme ── */
     .schedule-pill.pill-slice-active {
-        outline: 2.5px solid #f0c030 !important; outline-offset: 1px; z-index: 25 !important;
-        box-shadow: 0 0 0 4px rgba(240,192,48,0.35), 2px 2px 8px rgba(0,0,0,0.3) !important;
+        outline: 2.5px solid #daa520 !important; outline-offset: 1px; z-index: 25 !important;
+        box-shadow: 0 0 0 4px rgba(218,165,32,0.35), 2px 2px 8px rgba(0,0,0,0.3) !important;
         transform: scale(1.04);
     }
     /* ── The open subject's slices: raised + "SLICE n" tag; the selected one keeps the gold ring ── */
@@ -85,14 +123,14 @@
         line-height: 1.5; white-space: nowrap; background: #2c3e50; color: #fff;
         box-shadow: 0 1px 2px rgba(0,0,0,0.25);
     }
-    .schedule-pill.pill-slice-active .pill-slice-tag { background: #f0c030; color: #3a2a00; }
+    .schedule-pill.pill-slice-active .pill-slice-tag { background: #daa520; color: #3a2a00; }
     /* ── Shared subject (Settings > Shared Subjects): the slice's faculty next to its number ── */
     .ts-fac-note { font-size: .66rem; color: #8a6d00; margin-top: 3px; }
     /* Shared subject: the faculty sharing it, under the faculty card */
     .sfp { margin-top: 8px; border: 1px solid #e6d3d3; border-radius: 6px; background: #fff; overflow: hidden; }
     .sfp[hidden] { display: none; }
     .sfp-hd { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 10px;
-              background: #f8eeee; color: #7a0000; font-size: .66rem; font-weight: 900; letter-spacing: .6px; }
+              background: #f8eeee; color: #800000; font-size: .66rem; font-weight: 900; letter-spacing: .6px; }
     .sfp-hd span:last-child { color: #8a6d6d; font-weight: 800; }
     .sfp-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-top: 1px solid #f1e6e6; }
     .sfp-av { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; color: #fff; font-size: .7rem; font-weight: 800;
@@ -100,12 +138,12 @@
     .sfp-info { flex: 1 1 auto; min-width: 0; }
     .sfp-name { font-size: .78rem; font-weight: 900; color: #2c3e50; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sfp-type { font-size: .64rem; color: #7f8c8d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sfp-meta { font-size: .62rem; font-weight: 800; color: #8a1c1c; white-space: nowrap; }
+    .sfp-meta { font-size: .62rem; font-weight: 800; color: #800000; white-space: nowrap; }
     .sfp-del { border: 0; background: none; color: #b0a0a0; cursor: pointer; padding: 2px 4px; }
     .sfp-del:hover { color: #c0392b; }
     .sfp-add { padding: 7px 10px; border-top: 1px solid #f1e6e6; }
     .sfp-add select { width: 100%; height: 30px; font-size: .74rem; border: 1px dashed #c9a9a9; border-radius: 5px;
-                      background: #fffafa; color: #7a0000; padding: 0 6px; }
+                      background: #fffafa; color: #800000; padding: 0 6px; }
     /* ── Subject-focus pill highlight — white glow when subject is selected from curriculum guide ── */
     .schedule-pill.pill-subject-focus {
         outline: 2.5px solid rgba(255,255,255,0.95) !important; outline-offset: 1px; z-index: 12 !important;
@@ -121,7 +159,7 @@
 
     /* ── Constraint notes ── */
     .constraint-note { font-size: 0.62rem; font-weight: 700; margin-top: 4px; padding: 4px 8px; border-radius: 3px; display: none; }
-    .constraint-note.warn  { background:#fff3e0; color:#c8860a; border:1px solid #ffe082; display:block; }
+    .constraint-note.warn  { background:#fff3e0; color:#daa520; border:1px solid #ffe082; display:block; }
     .constraint-note.error { background:#fff5f5; color:#c0392b; border:1px solid #e8c8c8; display:block; }
     .constraint-note.info  { background:#e8f4fd; color:#1a6fa0; border:1px solid #b3d9f0; display:block; }
 
@@ -152,10 +190,10 @@
     /* ── Calendar / Table view toggle (Room View + Program View) ── */
     .cv-toggle-bar { display:flex; align-items:center; gap:8px; padding:8px 16px; background:#fff;
         border-bottom:1px solid #eee; }
-    .cv-toggle-btn { border:1.5px solid #8b1a1a; background:#fff; color:#8b1a1a; border-radius:6px;
+    .cv-toggle-btn { border:1.5px solid #800000; background:#fff; color:#800000; border-radius:6px;
         padding:6px 14px; font-size:0.72rem; font-weight:800; letter-spacing:0.4px; cursor:pointer; }
     .cv-toggle-btn i { margin-right:4px; }
-    .cv-toggle-btn.active { background:#8b1a1a; color:#fff; }
+    .cv-toggle-btn.active { background:#800000; color:#fff; }
     .cv-count { margin-right:auto; font-size:0.72rem; color:#888; font-style:italic; }
     /* Table mode keeps the calendar laid out (pills are positioned from its measurements)
        but out of sight. */
@@ -163,41 +201,51 @@
         visibility:hidden; padding:0 !important; border:0 !important; }
     .sess-table-wrap { background:#fff; overflow:auto; max-height:calc(100vh - 260px); }
     .sess-table { width:100%; border-collapse:collapse; font-size:0.78rem; table-layout:fixed; }
-    /* Fixed column widths so the table always fits the panel (no sideways scroll). */
-    .sess-table th:nth-child(1) { width:19%; } .sess-table th:nth-child(2) { width:29%; }
-    .sess-table th:nth-child(3) { width:19%; } .sess-table th:nth-child(4),
-    .sess-table th:nth-child(5) { width:13%; } .sess-table th:nth-child(6) { width:17%; }
-    .sess-table th:nth-child(7) { width:34px; }
+    /* Fixed column widths so the table always fits the panel (no sideways scroll).
+       Columns are addressed by class: the SUBJECT cell spans its slices' rows, so the
+       later rows of a subject have one cell fewer and nth-child would shift. */
+    .sess-table .st-h-subj { width:32%; } .sess-table .st-h-when { width:21%; }
+    .sess-table .st-h-instr { width:22%; } .sess-table th.st-c-sect,
+    .sess-table th.st-c-room { width:15%; } .sess-table th.st-c-del { width:34px; }
     .sess-table th, .sess-table td { padding-left:7px !important; padding-right:7px !important; }
     .sess-table td { overflow:hidden; overflow-wrap:anywhere; }
     .sess-table .st-when span { white-space:normal !important; }
-    .sess-table td:nth-child(7) { padding-left:2px !important; padding-right:6px !important; }
+    .sess-table td.st-c-del { padding-left:2px !important; padding-right:6px !important; }
+    /* One subject, several slices: the subject cell spans them; a line separates subjects. */
+    .sess-table td.st-subj { vertical-align:top; background:#fff; border-right:1px solid #f0eded; }
+    .sess-table tr.st-first td { border-top:1px solid #e6dcdc; }
+    .sess-table tr.st-cont td { border-top:0; }
+    .sess-table tr.st-cont td.st-when { border-top:1px dashed #f0e6e6; }
+    .sess-table .st-nslices { display:block; margin-top:4px; font-size:0.66rem; color:#999; }
+    .sess-table .st-ref { display:inline-block; margin-top:4px; font-style:normal; font-size:0.6rem;
+        font-weight:700; color:#800000; background:#f6e3e3; border-radius:4px; padding:1px 6px; }
+    .sess-table tr.st-is-ref td { color:#6b5b5b; }
     .sess-table .st-badge { font-size:0.58rem; padding:2px 5px; max-width:100%; overflow:hidden;
         text-overflow:ellipsis; vertical-align:middle; }
-    .sess-table thead th { position:sticky; top:0; background:#6b0000; color:#fff; font-size:0.68rem;
+    .sess-table thead th { position:sticky; top:0; background:#800000; color:#fff; font-size:0.68rem;
         font-weight:800; letter-spacing:0.4px; padding:9px 10px; text-align:left; white-space:nowrap; }
     .sess-table td { padding:8px 10px; border-bottom:1px solid #f0eded; color:#333; vertical-align:middle; }
     .sess-table tbody tr { cursor:pointer; }
     .sess-table tbody tr:hover td { background:#fdf3f3; }
-    .sess-table .st-code { font-weight:800; color:#8b1a1a; white-space:nowrap; }
-    .sess-table .st-day  { font-weight:700; color:#6b0000; white-space:nowrap; }
+    .sess-table .st-code { font-weight:800; color:#800000; white-space:nowrap; }
+    .sess-table .st-day  { font-weight:700; color:#800000; white-space:nowrap; }
     .sess-table .st-time { white-space:nowrap; }
     .sess-table .st-empty td { text-align:center; color:#999; font-style:italic; cursor:default; padding:22px; }
-    .sess-table .st-when b { display:block; color:#6b0000; }
+    .sess-table .st-when b { display:block; color:#800000; }
     .sess-table .st-when span { font-size:0.72rem; color:#555; white-space:nowrap; }
-    .sess-table .st-subj b { display:block; color:#8b1a1a; white-space:nowrap; }
+    .sess-table .st-subj b { display:block; color:#800000; white-space:nowrap; }
     .sess-table .st-subj span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
         overflow:hidden; font-size:0.72rem; color:#555; }
     /* A column that is the same on every row of the view is left out:
        Program View is one section (no SECTION), Room View is one room (no ROOM). */
-    .sess-table.mode-program th:nth-child(4), .sess-table.mode-program td:nth-child(4),
-    .sess-table.mode-room th:nth-child(5),    .sess-table.mode-room td:nth-child(5) { display:none; }
+    .sess-table.mode-program .st-c-sect,
+    .sess-table.mode-room .st-c-room { display:none; }
     .st-badge { display:inline-block; font-size:0.62rem; font-weight:800; border-radius:4px; padding:2px 7px;
         letter-spacing:0.3px; white-space:nowrap; }
     .st-badge.pub   { background:#d4edda; color:#1e6b34; }
     .st-badge.draft { background:#fff3cd; color:#856404; }
     .st-badge.unsaved { background:#e3eef7; color:#1f4f82; }
-    .st-badge.bridging { background:#f6e3e3; color:#8b1a1a; }
+    .st-badge.bridging { background:#f6e3e3; color:#800000; }
     .st-del { border:none; background:rgba(231,76,60,0.9); color:#fff; border-radius:50%; width:22px; height:22px;
         cursor:pointer; font-size:0.65rem; }
     .st-del:hover { background:#c0392b; }
@@ -222,11 +270,11 @@
         font-size: 0.75rem; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); transition: box-shadow 0.1s; }
     .schedule-pill:hover { transform: none; box-shadow: 0 3px 8px rgba(0,0,0,0.25); z-index: 20; }
     /* A Bridging section's class shown in its Regular sections: read-only, kept free. */
-    #gridWrapper .schedule-pill.pill-bridging { color: #5c1f1f; border: 2px dashed #8b1a1a; cursor: help;
+    #gridWrapper .schedule-pill.pill-bridging { color: #5c1f1f; border: 2px dashed #800000; cursor: help;
         background: repeating-linear-gradient(135deg, #f6e3e3 0 8px, #efd2d2 8px 16px);
         display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
     .pill-bridging .pill-bridging-tag { font-size: 0.55rem; font-weight: 800; letter-spacing: 0.5px;
-        background: #8b1a1a; color: #fff; border-radius: 3px; padding: 1px 5px; margin-bottom: 3px; }
+        background: #800000; color: #fff; border-radius: 3px; padding: 1px 5px; margin-bottom: 3px; }
     .pill-bridging .pill-subject { font-weight: 800; }
     .pill-bridging .pill-bridging-sect { font-size: 0.6rem; margin-top: 2px; opacity: 0.9;
         max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -244,7 +292,7 @@
     @keyframes conflictPop { from{transform:scale(0.94);opacity:0} to{transform:scale(1);opacity:1} }
     .conflict-icon-wrap { margin:0 auto 16px; width:52px; height:52px; border-radius:50%;
         background:#fdf1f1; display:flex; align-items:center; justify-content:center; }
-    .conflict-icon-wrap i { color:#8b1a1a; font-size:1.3rem; }
+    .conflict-icon-wrap i { color:#800000; font-size:1.3rem; }
     .conflict-title { color:#2c2c2c; font-size:1.15rem; font-weight:700; margin:0 0 8px; }
     .conflict-detail { color:#666; font-size:0.85rem; line-height:1.55; margin:0 0 22px; display:none; }
     /* Structured conflict: Type · Class · Time and day · Faculty · Section · Room */
@@ -254,16 +302,16 @@
     .cf-table th { width:38%; text-align:left; font-weight:700; color:#7a7a7a; padding:6px 10px;
         border-bottom:1px solid #f0eded; font-size:0.74rem; text-transform:uppercase; letter-spacing:0.3px; }
     .cf-table td { padding:6px 10px; border-bottom:1px solid #f0eded; color:#333; font-weight:600; }
-    .cf-table tr.cf-hit td { color:#8b1a1a; font-weight:800; }
-    .cf-table tr.cf-hit th { color:#8b1a1a; }
+    .cf-table tr.cf-hit td { color:#800000; font-weight:800; }
+    .cf-table tr.cf-hit th { color:#800000; }
     .cf-table tr.cf-hit { background:#fdf3f3; }
     .cf-fix { display:block; font-size:0.78rem; color:#5d4037; background:#fff8e1;
         border-radius:6px; padding:7px 10px; }
-    .cf-fix i { color:#f9a825; margin-right:4px; }
-    .conflict-btn { border:none; background:#8b1a1a; color:white; padding:10px 40px;
+    .cf-fix i { color:#daa520; margin-right:4px; }
+    .conflict-btn { border:none; background:#800000; color:white; padding:10px 40px;
         border-radius:8px; font-weight:600; font-size:0.85rem;
         cursor:pointer; transition:background 0.15s; }
-    .conflict-btn:hover { background:#6f1414; }
+    .conflict-btn:hover { background:#600000; }
 
     /* ── No Changes Modal ── */
     .nochange-overlay { display:none; position:fixed; inset:0; background:rgba(100,70,0,0.15);
@@ -272,24 +320,24 @@
     .nochange-box { background:linear-gradient(155deg,#fffdf0 0%,#ffffff 60%); border:1.5px solid #ffe082;
         border-radius:14px; padding:44px 40px 34px; max-width:400px; width:90%; text-align:center;
         box-shadow:0 12px 50px rgba(180,120,0,0.18); animation:conflictPop 0.22s cubic-bezier(0.34,1.56,0.64,1); }
-    .nochange-icon-wrap { width:68px; height:68px; background:#c8860a; border-radius:50%; display:flex;
-        align-items:center; justify-content:center; margin:0 auto 18px; box-shadow:0 4px 18px rgba(200,134,10,0.35); }
+    .nochange-icon-wrap { width:68px; height:68px; background:#daa520; border-radius:50%; display:flex;
+        align-items:center; justify-content:center; margin:0 auto 18px; box-shadow:0 4px 18px rgba(218,165,32,0.35); }
     .nochange-icon-wrap span { color:white; font-size:2rem; font-weight:900; font-style:italic; line-height:1; }
     .nochange-title { color:#7a5000; font-size:1.45rem; font-weight:900; letter-spacing:2px; text-transform:uppercase; margin:0 0 8px; }
     .nochange-sub { color:#8a6200; font-size:0.7rem; font-weight:800; letter-spacing:1.5px; text-transform:uppercase; margin:0 0 24px; line-height:1.6; }
-    .nochange-btn { border:2px solid #c8860a; background:white; color:#c8860a; padding:9px 48px;
+    .nochange-btn { border:2px solid #daa520; background:white; color:#daa520; padding:9px 48px;
         border-radius:30px; font-weight:900; font-size:0.82rem; letter-spacing:2px;
         text-transform:uppercase; cursor:pointer; transition:all 0.18s; }
-    .nochange-btn:hover { background:#c8860a; color:white; }
+    .nochange-btn:hover { background:#daa520; color:white; }
 
     /* ── Validation Modal ── */
     .validation-overlay { display:none; position:fixed; inset:0; background:rgba(40,20,20,0.18);
         backdrop-filter:blur(2px); z-index:9999; align-items:center; justify-content:center; }
     .validation-overlay.active { display:flex; }
     .validation-box { background:#ffffff; border-radius:14px; padding:0; max-width:420px; width:90%;
-        text-align:left; box-shadow:0 12px 50px rgba(99,1,0,0.2); overflow:hidden;
+        text-align:left; box-shadow:0 12px 50px rgba(128,0,0,0.2); overflow:hidden;
         animation:conflictPop 0.22s cubic-bezier(0.34,1.56,0.64,1); border:1.5px solid #e8c8c8; }
-    .validation-header { background:#630100; padding:22px 28px 20px; display:flex; align-items:center; gap:16px; }
+    .validation-header { background:#800000; padding:22px 28px 20px; display:flex; align-items:center; gap:16px; }
     .validation-icon-wrap { width:44px; height:44px; background:rgba(255,255,255,0.18);
         border:2px solid rgba(255,255,255,0.5); border-radius:50%; display:flex;
         align-items:center; justify-content:center; flex-shrink:0; }
@@ -298,12 +346,12 @@
     .validation-eyebrow { color:rgba(255,255,255,0.65); font-size:0.6rem; font-weight:800;
         letter-spacing:2px; text-transform:uppercase; }
     .validation-title { color:white; font-size:1.15rem; font-weight:900; letter-spacing:1.5px; text-transform:uppercase; margin:0; }
-    .validation-body { padding:24px 28px 28px; border-left:4px solid #630100; }
+    .validation-body { padding:24px 28px 28px; border-left:4px solid #800000; }
     .validation-message { color:#333; font-size:0.85rem; font-weight:600; line-height:1.65; margin:0 0 22px; }
-    .validation-btn { display:block; width:100%; border:2px solid #630100; background:white; color:#630100;
+    .validation-btn { display:block; width:100%; border:2px solid #800000; background:white; color:#800000;
         padding:10px; border-radius:6px; font-weight:900; font-size:0.82rem; letter-spacing:2px;
         text-transform:uppercase; cursor:pointer; transition:all 0.18s; text-align:center; }
-    .validation-btn:hover { background:#630100; color:white; }
+    .validation-btn:hover { background:#600000; color:white; }
 
     /* Plain notices: readable weight; the violation card below supplies its own structure. */
     .validation-message { font-weight:500; color:#3a3a3a; }
@@ -311,10 +359,10 @@
     /* ── Violation card (_showFirstViolation): chip · subject · problem · info · fix ── */
     .viol-intro { display:flex; align-items:center; justify-content:space-between; gap:10px;
         font-size:0.8rem; font-weight:600; color:#666; margin:0 0 10px; }
-    .viol-count { font-size:0.7rem; font-weight:800; color:#630100; background:#fbeeee;
+    .viol-count { font-size:0.7rem; font-weight:800; color:#800000; background:#fbeeee;
         padding:2px 9px; border-radius:999px; white-space:nowrap; }
     .viol-card { background:#fcfcfc; border:1px solid #ececec; border-radius:10px; padding:14px 16px; }
-    .viol-chip { display:inline-block; background:#630100; color:#fff; font-size:0.62rem; font-weight:800;
+    .viol-chip { display:inline-block; background:#800000; color:#fff; font-size:0.62rem; font-weight:800;
         letter-spacing:0.8px; text-transform:uppercase; padding:3px 9px; border-radius:999px; margin-bottom:8px; }
     .viol-subject { font-size:0.95rem; font-weight:800; color:#222; margin-bottom:4px; }
     .viol-what { font-size:0.86rem; color:#333; line-height:1.55; }
@@ -322,12 +370,12 @@
     .viol-fix { display:flex; gap:9px; align-items:flex-start; margin-top:12px; padding:10px 12px;
         background:#fff8e6; border:1px solid #f6e2a8; border-radius:8px;
         font-size:0.8rem; color:#5c4400; line-height:1.5; }
-    .viol-fix i { color:#d4a017; margin-top:2px; }
+    .viol-fix i { color:#daa520; margin-top:2px; }
     .viol-fix strong { color:#5c4400; }
     .viol-nav { display:flex; gap:8px; margin-top:12px; }
-    .viol-nav-btn { flex:1; padding:7px 10px; border:1.5px solid #630100; background:#fff; color:#630100;
+    .viol-nav-btn { flex:1; padding:7px 10px; border:1.5px solid #800000; background:#fff; color:#800000;
         border-radius:6px; font-weight:700; font-size:0.78rem; cursor:pointer; transition:all .15s; }
-    .viol-nav-btn:hover:not(:disabled) { background:#630100; color:#fff; }
+    .viol-nav-btn:hover:not(:disabled) { background:#600000; color:#fff; }
     .viol-nav-btn:disabled { border-color:#ddd; color:#bbb; cursor:default; }
     body:has(.schedule-container.local-mode) .viol-chip { background:#e4812d; }
     body:has(.schedule-container.local-mode) .viol-count { color:#c56a1c; background:#fdf0e3; }
@@ -404,23 +452,23 @@
         backdrop-filter:blur(3px); align-items:center; justify-content:center; padding:16px; }
     .lim-overlay.open { display:flex; }
     .lim-box { background:#fff; border-radius:16px; width:min(620px, 96vw); max-height:92vh; overflow-y:auto;
-        padding:26px 24px 20px; border-top:6px solid #630100; box-shadow:0 18px 50px rgba(0,0,0,.28);
+        padding:26px 24px 20px; border-top:6px solid #800000; box-shadow:0 18px 50px rgba(0,0,0,.28);
         animation:conflictPop 0.2s ease-out; text-align:center; }
     .lim-icon { width:64px; height:64px; margin:0 auto 12px; border-radius:50%; background:#fbe3e3;
         display:flex; align-items:center; justify-content:center; }
-    .lim-icon i { width:40px; height:40px; border-radius:50%; background:#8b1a1a; color:#fff;
+    .lim-icon i { width:40px; height:40px; border-radius:50%; background:#800000; color:#fff;
         display:flex; align-items:center; justify-content:center; font-size:1.05rem; }
-    .lim-title { margin:0 0 8px; color:#630100; font-size:1.2rem; font-weight:900; letter-spacing:.4px; }
+    .lim-title { margin:0 0 8px; color:#800000; font-size:1.2rem; font-weight:900; letter-spacing:.4px; }
     .lim-sub { margin:0 auto 16px; max-width:470px; color:#555; font-size:.86rem; line-height:1.5; }
     .lim-card { display:flex; gap:14px; text-align:left; border-radius:12px; padding:14px 16px; margin-bottom:12px; }
     .lim-card-pink { background:#fdf0f0; border:1px solid #f5d5d5; }
     .lim-card-white { background:#fff; border:1px solid #ececec; display:block; }
     .lim-card-head { display:flex; gap:14px; align-items:center; margin-bottom:10px; }
-    .lim-card-icon { width:40px; height:40px; border-radius:50%; background:#fbe3e3; color:#8b1a1a; flex-shrink:0;
+    .lim-card-icon { width:40px; height:40px; border-radius:50%; background:#fbe3e3; color:#800000; flex-shrink:0;
         display:flex; align-items:center; justify-content:center; font-size:1rem; }
-    .lim-card-icon-solid i { width:24px; height:24px; border-radius:50%; background:#8b1a1a; color:#fff;
+    .lim-card-icon-solid i { width:24px; height:24px; border-radius:50%; background:#800000; color:#fff;
         display:flex; align-items:center; justify-content:center; font-size:.75rem; }
-    .lim-card-title { color:#630100; font-weight:800; font-size:.95rem; margin-bottom:4px; }
+    .lim-card-title { color:#800000; font-weight:800; font-size:.95rem; margin-bottom:4px; }
     .lim-card-note, .lim-card-text { color:#555; font-size:.8rem; line-height:1.5; }
     .lim-list { margin:0; padding-left:18px; color:#444; font-size:.8rem; line-height:1.6; }
     .lim-table-wrap { border:1px solid #f0e0e0; border-radius:10px; overflow:hidden; }
@@ -439,9 +487,9 @@
     .lim-btn-cancel { min-width:120px; padding:11px 18px; border:2px solid #cfd3d8; background:#fff; color:#444;
         border-radius:8px; font-weight:800; font-size:.85rem; cursor:pointer; }
     .lim-btn-cancel:hover { background:#f5f5f7; }
-    .lim-btn-ok { min-width:140px; padding:11px 18px; border:0; background:#630100; color:#fff;
+    .lim-btn-ok { min-width:140px; padding:11px 18px; border:0; background:#800000; color:#fff;
         border-radius:8px; font-weight:800; font-size:.85rem; cursor:pointer; }
-    .lim-btn-ok:hover { background:#7a0100; }
+    .lim-btn-ok:hover { background:#600000; }
 
     /* ── General Confirm Modal ── */
     .confirm-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45);
@@ -449,8 +497,8 @@
     .confirm-overlay.active { display:flex; }
     .confirm-box { background:#fff; border-radius:14px; padding:32px 28px 28px; max-width:400px; width:90%;
         text-align:center; box-shadow:0 15px 40px rgba(0,0,0,0.3);
-        animation:conflictPop 0.22s cubic-bezier(0.34,1.56,0.64,1); border-top:5px solid #630100; }
-    .confirm-icon { font-size:2.4rem; color:#630100; margin-bottom:12px; }
+        animation:conflictPop 0.22s cubic-bezier(0.34,1.56,0.64,1); border-top:5px solid #800000; }
+    .confirm-icon { font-size:2.4rem; color:#800000; margin-bottom:12px; }
     .confirm-title { color:#2c3e50; font-size:1.1rem; font-weight:900; margin:0 0 10px; letter-spacing:0.5px; text-transform:uppercase; }
     .confirm-message { color:#555; font-size:0.85rem; line-height:1.65; margin:0 0 26px; white-space:pre-line; }
     .confirm-buttons { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; }
@@ -458,19 +506,19 @@
         color:#7f8c8d; background:white; border-radius:6px; font-weight:800; font-size:0.82rem;
         cursor:pointer; transition:all 0.2s; }
     .confirm-btn-cancel:hover { background:#f1f2f6; color:#2c3e50; border-color:#95a5a6; }
-    .confirm-btn-ok { flex:1; max-width:140px; padding:10px; border:2px solid #630100;
-        color:white; background:#630100; border-radius:6px; font-weight:800; font-size:0.82rem;
+    .confirm-btn-ok { flex:1; max-width:140px; padding:10px; border:2px solid #800000;
+        color:white; background:#800000; border-radius:6px; font-weight:800; font-size:0.82rem;
         cursor:pointer; transition:all 0.2s; }
-    .confirm-btn-ok:hover { background:#7a0100; border-color:#7a0100; }
+    .confirm-btn-ok:hover { background:#600000; border-color:#600000; }
 
     /* ── Existing Schedule Modal ── */
     .existing-sched-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45);
         backdrop-filter:blur(3px); z-index:10000; align-items:center; justify-content:center; }
     .existing-sched-overlay.active { display:flex; }
     .existing-sched-box { background:#fff; border-radius:14px; max-width:560px; width:94%; overflow:hidden;
-        box-shadow:0 18px 60px rgba(99,1,0,0.22); animation:conflictPop 0.22s cubic-bezier(0.34,1.56,0.64,1);
+        box-shadow:0 18px 60px rgba(128,0,0,0.22); animation:conflictPop 0.22s cubic-bezier(0.34,1.56,0.64,1);
         border:1.5px solid #f5c6c6; }
-    .existing-sched-header { background:#630100; padding:20px 24px; display:flex; align-items:center; gap:16px; }
+    .existing-sched-header { background:#800000; padding:20px 24px; display:flex; align-items:center; gap:16px; }
     .existing-sched-icon { width:42px; height:42px; background:rgba(255,255,255,0.18);
         border:2px solid rgba(255,255,255,0.5); border-radius:50%; display:flex;
         align-items:center; justify-content:center; font-size:1.3rem; flex-shrink:0; }
@@ -478,26 +526,26 @@
         letter-spacing:2px; text-transform:uppercase; }
     .existing-sched-title { color:white; font-size:1.1rem; font-weight:900; letter-spacing:1.2px;
         text-transform:uppercase; margin:2px 0 0; }
-    .existing-sched-body { padding:20px 24px 16px; border-left:4px solid #630100; }
+    .existing-sched-body { padding:20px 24px 16px; border-left:4px solid #800000; }
     .existing-sched-desc { font-size:0.82rem; color:#444; font-weight:600; margin:0 0 14px; line-height:1.55; }
     .existing-sched-table { width:100%; border-collapse:collapse; font-size:0.77rem; margin-bottom:4px; }
-    .existing-sched-table thead th { background:#630100; color:white; padding:7px 10px; text-align:left;
+    .existing-sched-table thead th { background:#800000; color:white; padding:7px 10px; text-align:left;
         font-size:0.65rem; font-weight:900; letter-spacing:0.8px; text-transform:uppercase; }
     .existing-sched-table tbody tr:nth-child(even) { background:#fdf2f2; }
     .existing-sched-table tbody tr:hover { background:#ffe8e8; }
     .existing-sched-table tbody td { padding:8px 10px; color:#333; border-bottom:1px solid #eee; vertical-align:middle; }
     .existing-sched-table .badge-status-pub { background:#e8f5e9; color:#2e7d32; border:1px solid #a5d6a7;
         padding:2px 8px; border-radius:10px; font-size:0.65rem; font-weight:800; }
-    .existing-sched-table .badge-status-draft { background:#fff8e1; color:#c8860a; border:1px solid #ffe082;
+    .existing-sched-table .badge-status-draft { background:#fff8e1; color:#daa520; border:1px solid #ffe082;
         padding:2px 8px; border-radius:10px; font-size:0.65rem; font-weight:800; }
-    .btn-edit-sess { background:#630100; color:white; border:none; padding:4px 12px; border-radius:4px;
+    .btn-edit-sess { background:#800000; color:white; border:none; padding:4px 12px; border-radius:4px;
         font-size:0.68rem; font-weight:800; cursor:pointer; white-space:nowrap; transition:background 0.18s; }
-    .btn-edit-sess:hover { background:#7a0100; }
+    .btn-edit-sess:hover { background:#600000; }
     .existing-sched-footer { padding:14px 24px 18px; display:flex; gap:10px; justify-content:flex-end;
         background:#fafafa; border-top:1px solid #eee; }
-    .existing-sched-btn-cancel { padding:9px 22px; border:2px solid #630100; background:white; color:#630100;
+    .existing-sched-btn-cancel { padding:9px 22px; border:2px solid #800000; background:white; color:#800000;
         border-radius:6px; font-weight:900; font-size:0.78rem; letter-spacing:1px; text-transform:uppercase; cursor:pointer; transition:all 0.18s; }
-    .existing-sched-btn-cancel:hover { background:#630100; color:white; }
+    .existing-sched-btn-cancel:hover { background:#600000; color:white; }
     .existing-sched-btn-close { padding:9px 22px; border:2px solid #bdc3c7; background:white; color:#7f8c8d;
         border-radius:6px; font-weight:900; font-size:0.78rem; letter-spacing:1px; text-transform:uppercase; cursor:pointer; transition:all 0.18s; }
     .existing-sched-btn-close:hover { background:#f1f2f6; color:#2c3e50; border-color:#95a5a6; }
@@ -510,29 +558,29 @@
         backdrop-filter:blur(3px); z-index:10001; align-items:center; justify-content:center; }
     .split-choice-overlay.active { display:flex; }
     .split-choice-box { background:#fff; border-radius:14px; max-width:500px; width:94%; overflow:hidden;
-        box-shadow:0 18px 60px rgba(99,1,0,0.22); border:1.5px solid #f5c6c6;
+        box-shadow:0 18px 60px rgba(128,0,0,0.22); border:1.5px solid #f5c6c6;
         animation:conflictPop 0.22s cubic-bezier(0.34,1.56,0.64,1); }
-    .split-choice-header { background:#630100; padding:20px 24px; color:white; }
+    .split-choice-header { background:#800000; padding:20px 24px; color:white; }
     .split-choice-header h2 { font-size:0.95rem; font-weight:900; letter-spacing:0.5px; margin:0 0 5px; text-transform:uppercase; }
     .split-choice-header p { font-size:0.82rem; color:rgba(255,255,255,0.8); margin:0; }
     .split-choice-body { padding:20px 24px; display:flex; gap:14px; }
     .split-choice-btn { flex:1; display:flex; flex-direction:column; align-items:center; gap:8px;
         padding:18px 12px; border-radius:8px; border:2px solid #ced4da; background:white;
         cursor:pointer; transition:all 0.18s; text-align:center; }
-    .split-choice-btn:hover { border-color:#630100; background:#fff5f5; }
-    .split-choice-btn i { font-size:1.8rem; color:#630100; }
+    .split-choice-btn:hover { border-color:#600000; background:#fff5f5; }
+    .split-choice-btn i { font-size:1.8rem; color:#800000; }
     .split-choice-btn strong { font-size:0.83rem; font-weight:900; color:#2c3e50; display:block; }
     .split-choice-btn small { font-size:0.68rem; color:#7f8c8d; line-height:1.35; }
 
     /* ── Program dropdown ── */
     .prog-select-wrapper { position:relative; width:100%; }
     .prog-menu { position:absolute; top:calc(100% + 2px); left:0; min-width:100%; width:max-content;
-        max-width:280px; background:white; border:1px solid #630100; border-radius:4px;
+        max-width:280px; background:white; border:1px solid #800000; border-radius:4px;
         box-shadow:0 4px 14px rgba(0,0,0,0.18); max-height:220px; overflow-y:auto; z-index:500; display:none; }
     .prog-option { padding:8px 12px; cursor:pointer; font-size:0.78rem; color:#333; border-bottom:1px solid #f0f0f0; white-space:nowrap; }
     .prog-option:last-child { border-bottom:none; }
-    .prog-option:hover { background:#fff8f0; color:#630100; }
-    .prog-option strong { color:#630100; font-weight:900; }
+    .prog-option:hover { background:#fff8f0; color:#600000; }
+    .prog-option strong { color:#800000; font-weight:900; }
     .prog-option-name { color:#777; font-size:0.72rem; }
 
     /* ── Approve All Schedules button (left panel bottom) ── */
@@ -544,7 +592,7 @@
     }
     .btn-approve-all-main {
         width: 100%;
-        background: #630100;
+        background: #800000;
         color: #fff;
         border: none;
         border-radius: 5px;
@@ -560,7 +608,7 @@
         justify-content: center;
         gap: 7px;
     }
-    .btn-approve-all-main:hover { background: #7a0100; }
+    .btn-approve-all-main:hover { background: #600000; }
     .btn-approve-all-main:disabled { background: #b0b0b0; cursor: not-allowed; }
 
 /* ==========================================================
@@ -605,7 +653,7 @@
     }
     .bldg-tab {
         background: transparent !important;
-        color: #630100 !important; 
+        color: #800000 !important; 
         border: none !important;
         padding: 6px 14px !important;
         font-size: 0.75rem !important;
@@ -619,7 +667,7 @@
         background-color: #fdf0f0 !important;
     }
     .bldg-tab.active {
-        background-color: #630100 !important;
+        background-color: #800000 !important;
         color: #ffffff !important;
     }
     .room-hdr-wrap {
@@ -633,7 +681,7 @@
     .room-hdr-sel {
         border: none !important;
         outline: none !important;
-        color: #630100 !important;
+        color: #800000 !important;
         font-weight: 900 !important;
         font-size: 0.8rem !important;
         background: transparent !important;
@@ -641,7 +689,7 @@
         padding-right: 8px;
     }
     .room-hdr-caret {
-        color: #630100 !important;
+        color: #800000 !important;
         font-size: 0.8rem !important;
     }
 
@@ -700,14 +748,14 @@
 
     .local-mode .right-panel-add-hdr {
         background-color: transparent !important;
-        color: #630100 !important; 
-        border-bottom: 2px solid #630100 !important; 
+        color: #800000 !important; 
+        border-bottom: 2px solid #800000 !important; 
         padding: 5px 0 10px 0 !important;
         justify-content: flex-start !important; 
         gap: 10px !important;
     }
     .local-mode .right-panel-add-title {
-        color: #630100 !important; 
+        color: #800000 !important; 
         font-size: 1.1rem !important;
     }
     .local-mode .right-panel-add-icon {
@@ -901,13 +949,17 @@
     <div class="editor-header-bar">
         <div class="editor-header-left">
             <i class="fas fa-calendar-alt editor-hdr-icon"></i>
-            <span class="editor-hdr-title">MANUAL SCHEDULE CREATION</span>
+            <span class="editor-hdr-title">{{ 'SCHEDULE MONITOR' if view_only else 'MANUAL SCHEDULE CREATION' }}</span>
             <span class="editor-hdr-sep">–</span>
             <span class="editor-hdr-mode" id="editorModeLabel">
-                {{ 'LOCAL SCHEDULER' if scheduler_mode == 'local' else 'OFFICIAL SCHEDULER' }}
+                {{ 'OFFICIAL SCHEDULE' if view_only else ('LOCAL SCHEDULER' if scheduler_mode == 'local' else 'OFFICIAL SCHEDULER') }}
             </span>
         </div>
         <div class="editor-header-right">
+            {% if view_only %}
+            <span class="sm-viewonly-note">Schedules are created by the Academic Head.</span>
+            <span class="sm-viewonly-tag"><i class="fas fa-eye"></i> VIEW ONLY</span>
+            {% endif %}
             <div class="sched-mode-toggle">
                 <button class="btn-sched-mode {{ 'sched-mode-active' if scheduler_mode != 'local' else '' }}"
                         id="btnModeOfficial"
@@ -943,7 +995,12 @@
         <!-- ═══════════════════════════════ -->
         <!--  LEFT PANEL: Curriculum Guide  -->
         <!-- ═══════════════════════════════ -->
-        <div class="editor-left-panel">
+        <div class="editor-left-panel" id="msLeftPanel">
+
+            <!-- Shown only while this panel is minimized (see #editorPanelResize) -->
+            <button type="button" class="ms-rail" data-rail="left" title="Show Curriculum Guide panel">
+                <i class="fas fa-chevron-right"></i><span>CURRICULUM GUIDE</span>
+            </button>
 
             <!-- ── Context selectors ── -->
             <div class="lp-context-block">
@@ -1119,12 +1176,20 @@
             </div>
             {% endif %}
 
-        </div> 
+        </div>
+
+        <!-- Drag to resize the left panel; the button minimizes / restores it -->
+        <div class="ms-splitter" data-split="left" role="separator" aria-orientation="vertical"
+             aria-label="Resize Curriculum Guide panel" tabindex="0"
+             title="Drag to resize · Double-click to reset size">
+            <button type="button" class="ms-split-btn" title="Minimize Curriculum Guide panel"><i class="fas fa-chevron-left"></i></button>
+        </div>
 
         <div class="center-right-col">
 
             <div class="manual-nav-bar">
                 <div class="mnav-left-tools">
+                    <i class="fas fa-expand-alt mnav-icon" id="msMaxToggle" title="Maximize calendar (minimize both side panels)" role="button" tabindex="0"></i>
                     <i class="fas fa-undo mnav-icon" id="mnavUndoIcon" title="Undo"></i>
                     <i class="fas fa-redo mnav-icon" id="mnavRedoIcon" title="Redo"></i>
                     <i class="fas fa-sync-alt mnav-icon" title="Refresh — load the latest saved schedules (your selections and unsaved changes stay)" onclick="_refreshEditorInPlace(this)" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();_refreshEditorInPlace(this);}"></i>
@@ -1240,7 +1305,7 @@
                             <button class="btn-sched-mode" id="btnFlCalendar" onclick="_setFlView('calendar')">CALENDAR VIEW</button>
                         </div>
                     </div>
-                    <div style="border-bottom:2px solid #630100;margin:6px 0 14px;"></div>
+                    <div style="border-bottom:2px solid #800000;margin:6px 0 14px;"></div>
 
                     <div id="flTableView">
                         <h3 class="fl-section-sub" id="fl-reg-label">REGULAR LOAD</h3>
@@ -1396,8 +1461,9 @@
                 <table class="sess-table">
                     <thead>
                         <tr>
-                            <th>DAY &amp; TIME</th><th>SUBJECT</th><th>INSTRUCTOR</th>
-                            <th>SECTION</th><th>ROOM</th><th>STATUS</th><th></th>
+                            <th class="st-h-subj">SUBJECT</th><th class="st-h-when">DAY &amp; TIME</th>
+                            <th class="st-h-instr">INSTRUCTOR</th><th class="st-c-sect">SECTION</th>
+                            <th class="st-c-room">ROOM</th><th class="st-c-del"></th>
                         </tr>
                     </thead>
                     <tbody id="sessTableBody"></tbody>
@@ -1461,7 +1527,19 @@
 
         </div>
 
-        <div class="editor-right-panel-new">
+        <!-- Drag to resize the Add Schedule panel; the button minimizes / restores it -->
+        <div class="ms-splitter" data-split="right" role="separator" aria-orientation="vertical"
+             aria-label="Resize Add Schedule panel" tabindex="0"
+             title="Drag to resize · Double-click to reset size">
+            <button type="button" class="ms-split-btn" title="Minimize Add Schedule panel"><i class="fas fa-chevron-right"></i></button>
+        </div>
+
+        <div class="editor-right-panel-new" id="msRightPanel">
+
+            <!-- Shown only while this panel is minimized (see #editorPanelResize) -->
+            <button type="button" class="ms-rail" data-rail="right" title="Show Add Schedule panel">
+                <i class="fas fa-chevron-left"></i><span>ADD SCHEDULE</span>
+            </button>
 
             <!-- Add Schedule header -->
             <div class="right-panel-add-hdr">
@@ -1711,7 +1789,7 @@
             </p>
             <div id="localOverrideConflictList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:6px;"></div>
             <div style="margin-top:14px;background:#fff8e1;border:1px solid #ffe082;border-radius:6px;padding:10px 14px;">
-                <div style="font-size:0.65rem;font-weight:900;letter-spacing:1px;color:#b8860b;margin-bottom:4px;text-transform:uppercase;">To continue:</div>
+                <div style="font-size:0.65rem;font-weight:900;letter-spacing:1px;color:#daa520;margin-bottom:4px;text-transform:uppercase;">To continue:</div>
                 <ul style="margin:0;padding-left:18px;font-size:0.78rem;color:#555;line-height:1.7;">
                     <li>Give the subject(s) listed above their own Local Arrangement (move them elsewhere) first, or</li>
                     <li>Choose a different day, time, or room for this schedule.</li>
@@ -1763,11 +1841,31 @@
 
 <script src="{{ url_for('static', filename='js/ACAD HEAD/manualEditor.acad2.js') }}"></script>
 <script src="{{ url_for('static', filename='js/ACAD HEAD/manualEditor.mergeGroups.js') }}"></script>
+{% if view_only %}
+{# The Faculty layout doesn't load these; the editor uses their popups/toasts and live refresh. #}
+<script src="{{ url_for('static', filename='js/ACAD HEAD/base.acad.js') }}"></script>
+<script src="{{ url_for('static', filename='js/live_updates.js') }}"></script>
+<script>
+/* Schedule Monitor: nothing opens for editing. Clicks on a subject, a calendar block, an
+   empty calendar cell or a table row normally load that subject/slice into the (hidden)
+   Add Schedule panel — stopped here, before any of their own handlers run. Pressing on a
+   block can't start a drag either. The server refuses every change from this role anyway. */
+(function () {
+    const guard = (types, sel) => types.forEach(type =>
+        document.addEventListener(type, e => {
+            if (e.target.closest && e.target.closest(sel)) { e.stopPropagation(); e.preventDefault(); }
+        }, true));
+    guard(['click', 'dblclick', 'contextmenu'], '.subj-item, #gridWrapper, .sess-table tbody');
+    // Presses only on the blocks (not the whole calendar, so its scrollbar still drags).
+    guard(['mousedown', 'pointerdown'], '.subj-item, #gridWrapper .schedule-pill');
+})();
+</script>
+{% endif %}
 
 <script>
 const SCHED_MODE = "{{ scheduler_mode }}";
 const IS_LOCAL   = SCHED_MODE === 'local';
-const MSE_BASE_URL = "{{ url_for('manual_schedule_editor') }}";
+const MSE_BASE_URL = "{{ url_for('schedule_monitor') if view_only else url_for('manual_schedule_editor') }}";
 
 // Carries the currently-selected Academic Year / Semester / Program / Year Level / Section
 // (and Program-View vs Room-View tab) across the Official ⇄ Local Scheduler toggle, instead
@@ -2023,7 +2121,7 @@ function _showSliceSaveModal(candidates, ctx = {}) {
         box.style.cssText = 'background:#fff;border-radius:8px;padding:26px 28px;max-width:460px;width:92%;box-shadow:0 6px 32px rgba(0,0,0,0.22);font-family:inherit;';
 
         const title = document.createElement('div');
-        title.style.cssText = 'font-size:0.82rem;font-weight:900;color:#8b1a1a;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:10px;';
+        title.style.cssText = 'font-size:0.82rem;font-weight:900;color:#800000;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:10px;';
         title.textContent = `Save ${_n} Slice${_n === 1 ? '' : 's'}`;
         box.appendChild(title);
 
@@ -2040,12 +2138,12 @@ function _showSliceSaveModal(candidates, ctx = {}) {
         const checkboxes = [];
         candidates.forEach((c, i) => {
             const lbl = document.createElement('label');
-            lbl.style.cssText = 'display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:6px;margin-bottom:8px;cursor:pointer;border:1.5px solid #c0392b;background:rgba(139,26,26,0.04);transition:background 0.15s;';
+            lbl.style.cssText = 'display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:6px;margin-bottom:8px;cursor:pointer;border:1.5px solid #c0392b;background:rgba(128,0,0,0.04);transition:background 0.15s;';
 
             const cb = document.createElement('input');
             cb.type = 'checkbox';
             cb.checked = true;
-            cb.style.cssText = 'margin-top:3px;accent-color:#8b1a1a;flex-shrink:0;';
+            cb.style.cssText = 'margin-top:3px;accent-color:#800000;flex-shrink:0;';
 
             const sliceNum = c.sliceNum || (i + 1);   // the card's own "SLICE n", not the list position
             const _tagClr = { New: '#1a7f37', Edited: '#b06000', Selected: '#1a56c4' }[c.tag] || '#555';
@@ -2063,7 +2161,7 @@ function _showSliceSaveModal(candidates, ctx = {}) {
 
             const updateBorder = () => {
                 lbl.style.border = cb.checked ? '1.5px solid #c0392b' : '1.5px solid #ddd';
-                lbl.style.background = cb.checked ? 'rgba(139,26,26,0.04)' : '';
+                lbl.style.background = cb.checked ? 'rgba(128,0,0,0.04)' : '';
             };
             cb.addEventListener('change', updateBorder);
         });
@@ -2082,7 +2180,7 @@ function _showSliceSaveModal(candidates, ctx = {}) {
 
         const saveBtn = document.createElement('button');
         saveBtn.textContent = isSingle ? 'Save' : 'Save Checked';
-        saveBtn.style.cssText = 'padding:8px 22px;background:#8b1a1a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.82rem;font-weight:700;font-family:inherit;';
+        saveBtn.style.cssText = 'padding:8px 22px;background:#800000;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.82rem;font-weight:700;font-family:inherit;';
         saveBtn.onclick = () => {
             const selected = checkboxes.filter(({cb}) => cb.checked).map(({candidate}) => candidate);
             overlay.remove();
@@ -2113,7 +2211,7 @@ function _showPublishSelectModal(candidates, kept = []) {
         box.style.cssText = 'background:#fff;border-radius:8px;padding:26px 28px;max-width:520px;width:92%;max-height:80vh;overflow-y:auto;box-shadow:0 6px 32px rgba(0,0,0,0.22);font-family:inherit;';
 
         const titleEl = document.createElement('div');
-        titleEl.style.cssText = 'font-size:0.82rem;font-weight:900;color:#8b1a1a;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;';
+        titleEl.style.cssText = 'font-size:0.82rem;font-weight:900;color:#800000;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;';
         titleEl.textContent = isSingle ? 'Publish Schedule' : 'Publish Schedules';
         box.appendChild(titleEl);
 
@@ -2142,13 +2240,13 @@ function _showPublishSelectModal(candidates, kept = []) {
             groupWrap.style.cssText = 'border:1.5px solid #c0392b;border-radius:6px;margin-bottom:8px;overflow:hidden;transition:background 0.15s;';
 
             const header = document.createElement('div');
-            header.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 12px;background:rgba(139,26,26,0.04);'
+            header.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 12px;background:rgba(128,0,0,0.04);'
                 + (slices.length > 1 ? 'cursor:pointer;' : '');
 
             const groupCb = document.createElement('input');
             groupCb.type = 'checkbox';
             groupCb.checked = true;
-            groupCb.style.cssText = 'accent-color:#8b1a1a;flex-shrink:0;margin-top:1px;';
+            groupCb.style.cssText = 'accent-color:#800000;flex-shrink:0;margin-top:1px;';
 
             const subjectDesc = slices[0].subjectName || '';
             const descHtml = subjectDesc
@@ -2160,7 +2258,7 @@ function _showPublishSelectModal(candidates, kept = []) {
             const _facOf = c => c.facultyName || 'TBA';
             const sameFaculty = slices.every(c => _facOf(c) === _facOf(slices[0]));
             const facultyHtml = name =>
-                `<br><span style="color:#555;font-size:0.74rem;"><i class="fas fa-user" style="margin-right:4px;color:#8b1a1a;"></i>${name}</span>`;
+                `<br><span style="color:#555;font-size:0.74rem;"><i class="fas fa-user" style="margin-right:4px;color:#800000;"></i>${name}</span>`;
 
             const headerInfo = document.createElement('div');
             headerInfo.style.cssText = 'flex:1;font-size:0.81rem;line-height:1.5;';
@@ -2186,11 +2284,11 @@ function _showPublishSelectModal(candidates, kept = []) {
             if (slices.length > 1) {
                 chevron = document.createElement('i');
                 chevron.className = 'fas fa-chevron-right';
-                chevron.style.cssText = 'color:#8b1a1a;font-size:0.75rem;flex-shrink:0;transition:transform 0.15s;';
+                chevron.style.cssText = 'color:#800000;font-size:0.75rem;flex-shrink:0;transition:transform 0.15s;';
                 header.appendChild(chevron);
 
                 body = document.createElement('div');
-                body.style.cssText = 'display:none;border-top:1px solid rgba(139,26,26,0.15);';
+                body.style.cssText = 'display:none;border-top:1px solid rgba(128,0,0,0.15);';
             }
 
             const sliceEntries = []; // { cb, candidate }
@@ -2200,7 +2298,7 @@ function _showPublishSelectModal(candidates, kept = []) {
                 groupCb.checked       = allChecked;
                 groupCb.indeterminate = !allChecked && !noneChecked;
                 groupWrap.style.borderColor = noneChecked ? '#ddd' : '#c0392b';
-                header.style.background     = noneChecked ? '' : 'rgba(139,26,26,0.04)';
+                header.style.background     = noneChecked ? '' : 'rgba(128,0,0,0.04)';
             };
 
             slices.forEach(c => {
@@ -2213,7 +2311,7 @@ function _showPublishSelectModal(candidates, kept = []) {
                     cb = document.createElement('input');
                     cb.type = 'checkbox';
                     cb.checked = true;
-                    cb.style.cssText = 'margin-top:3px;accent-color:#8b1a1a;flex-shrink:0;';
+                    cb.style.cssText = 'margin-top:3px;accent-color:#800000;flex-shrink:0;';
                     const info = document.createElement('div');
                     info.style.cssText = 'font-size:0.81rem;line-height:1.5;';
                     info.innerHTML = `<span style="color:#555;">${c.day || '—'} &nbsp; ${c.start || '—'} – ${c.end || '—'}</span>`
@@ -2275,7 +2373,7 @@ function _showPublishSelectModal(candidates, kept = []) {
 
         const publishBtn = document.createElement('button');
         publishBtn.textContent = isSingle ? 'Publish' : 'Publish Selected';
-        publishBtn.style.cssText = 'padding:8px 22px;background:#8b1a1a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.82rem;font-weight:700;font-family:inherit;';
+        publishBtn.style.cssText = 'padding:8px 22px;background:#800000;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.82rem;font-weight:700;font-family:inherit;';
         publishBtn.onclick = () => {
             const selected = checkboxes.filter(({cb}) => cb.checked).map(({candidate}) => candidate);
             overlay.remove();
@@ -2385,7 +2483,7 @@ function _confirmMergeNotice(data) {
                 <div data-role="nomerge" style="display:none;margin-top:6px;padding:8px 10px;border-radius:6px;background:#fff8e6;border:1px solid #f0c36d;color:#8a5a00;font-size:.76rem;line-height:1.45;"></div>
                 <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
                     <button type="button" data-act="cancel" style="padding:8px 18px;border:1.5px solid #ccc;border-radius:5px;background:#fff;color:#555;font-weight:700;cursor:pointer;">Cancel</button>
-                    <button type="button" data-act="ok" style="padding:8px 18px;border:none;border-radius:5px;background:#8b1a1a;color:#fff;font-weight:800;cursor:pointer;">Merge &amp; Continue</button>
+                    <button type="button" data-act="ok" style="padding:8px 18px;border:none;border-radius:5px;background:#800000;color:#fff;font-weight:800;cursor:pointer;">Merge &amp; Continue</button>
                 </div>
             </div>`;
         const done = v => { overlay.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
@@ -6482,6 +6580,15 @@ function _tbaRoomItem(rowId, selRoomId) {
     return `<div class="ts-ss-item${activeCls}" style="background:linear-gradient(135deg,#7f8c8d,#636e72);color:#fff;font-weight:700;" data-val="TBA" onmousedown="tsSel('tsr',${rowId},'TBA')"><i class="fas fa-question-circle"></i> TBA — Room to be assigned</div>`;
 }
 
+// Settings > Shared Rooms: a room there carries a SHARED tag in every room list (its
+// data-label keeps the plain name for the input box).
+function _sharedRoomTag(roomId, name) {
+    if (!(window.SHARED_ROOM_LIMITS || {})[String(roomId)]) return { attr: '', tag: '' };
+    const lim = window.SHARED_ROOM_LIMITS[String(roomId)];
+    return { attr: ` data-label="${name}" data-shared="1"`,
+             tag: ` <span class="ts-shared-badge" title="Shared room (Settings → Shared Rooms): up to ${lim} sections at once">SHARED</span>` };
+}
+
 function _buildSliceRoomItems(rowId, selRoomId) {
     const sections = _dssRoomSections;
     const tbaItem = _tbaRoomItem(rowId, selRoomId);
@@ -6489,7 +6596,8 @@ function _buildSliceRoomItems(rowId, selRoomId) {
         // No DSS data yet — show all rooms alphabetically
         return tbaItem + allRooms.map(r => {
             const rn = r.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-            return `<div class="ts-ss-item${String(r.id)===String(selRoomId)?' active':''}" data-val="${r.id}" onmousedown="tsSel('tsr',${rowId},'${r.id}')">${rn}</div>`;
+            const sh = _sharedRoomTag(r.id, rn);
+            return `<div class="ts-ss-item${String(r.id)===String(selRoomId)?' active':''}" data-val="${r.id}"${sh.attr} onmousedown="tsSel('tsr',${rowId},'${r.id}')">${rn}${sh.tag}</div>`;
         }).join('');
     }
     let html = tbaItem;
@@ -6501,7 +6609,8 @@ function _buildSliceRoomItems(rowId, selRoomId) {
         html += `<div class="ts-ss-sect-hdr${sectionCls}">${sec.label}</div>`;
         sec.items.forEach(item => {
             const rn = (item.text || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-            html += `<div class="ts-ss-item${String(item.value)===String(selRoomId)?' active':''}" data-val="${item.value}" onmousedown="tsSel('tsr',${rowId},'${item.value}')">${rn}</div>`;
+            const sh = _sharedRoomTag(item.value, rn);
+            html += `<div class="ts-ss-item${String(item.value)===String(selRoomId)?' active':''}" data-val="${item.value}"${sh.attr} onmousedown="tsSel('tsr',${rowId},'${item.value}')">${rn}${sh.tag}</div>`;
         });
     });
     return html;
@@ -6709,6 +6818,22 @@ function tsSel(p, id, val) {
     // RESET TO GROUP SLOT applies the server's group slot as is (server HC16/HC11 judge it).
     if (!window._mgApplying && item && (item.classList.contains('occ-dim') || item.classList.contains('before-start')
         || item.classList.contains('room-unavailable'))) return;
+    // Shared room (Settings > Shared Rooms) used by other sections at this slice's time: ask
+    // "Share this room with …?" first (or say it is full); pick it only on Yes.
+    if (p === 'tsr' && !window._mgApplying && !window._srConfirmed && val && val !== 'TBA'
+        && (window.SHARED_ROOM_LIMITS || {})[String(val)]
+        && String(document.getElementById(`tsr-hid-${id}`)?.value || '') !== String(val)) {
+        document.getElementById(`tsr-txt-${id}`)?.blur();
+        _confirmSharedRoom(id, val).then(ok => {
+            if (!ok) return;
+            const _r = document.getElementById(`ts-row-${id}`);
+            if (_r) _r.dataset.srOk = [val, _r.querySelector('.ts-day-sel')?.value || '',
+                _r.querySelector('.ts-start-hidden')?.value || '', _r.querySelector('.ts-end-hidden')?.value || ''].join('|');
+            window._srConfirmed = true;
+            try { tsSel(p, id, val); } finally { window._srConfirmed = false; }
+        }).catch(() => {});
+        return;
+    }
     // A room offered "merge at <time>": move the slice to that exact slot first.
     if (p === 'tsr' && item && item.classList.contains('room-merge-at')) {
         const ms = item.dataset.mergeStart, me = item.dataset.mergeEnd;
@@ -6737,6 +6862,7 @@ function tsSel(p, id, val) {
         _syncSliceToPending(id);
         _updateWorkflowBar();
         _applyRoomAvailabilityFilter(id);
+        _recheckSharedRoom(id);
     } else if (p === 'tsr') {
         _markSliceModified(id);
         if (val === 'TBA') {
@@ -7250,7 +7376,11 @@ function addNewTimeSlot(dayVal='', startVal='', endVal='', roomId='', existingJs
 
     div.innerHTML = `
         <div class="ts-card-hdr">
-            <div class="ts-row-num"><span>SLICE ${num}</span>${_sliceStatusHtml}</div>
+            <div class="ts-hdr-left">
+                <button type="button" class="ts-drag-handle" aria-label="Move slice (drag, or arrow keys)"
+                        title="Drag to move this slice up or down"><i class="fas fa-grip-vertical"></i></button>
+                <div class="ts-row-num"><span>SLICE ${num}</span>${_sliceStatusHtml}</div>
+            </div>
             <div class="ts-top-actions">
                 <button class="ts-action-icon ts-dup-icon" onclick="duplicateTimeSlot(${id})" title="Duplicate Slice"><i class="fas fa-copy"></i></button>
                 <button class="ts-action-icon ts-rem-icon" onclick="removeTimeSlot(${id})" title="Remove Slice">×</button>
@@ -7383,9 +7513,11 @@ function _filterConflictingStartTimes(newId, dayVal, roomId) {
     }
 }
 
-function duplicateTimeSlot(id) {
-    const row = document.getElementById(`ts-row-${id}`);
-    if (!row) return;
+// vals (optional): { day, start, end, room, fac } — a slice copied with Ctrl+C whose original
+// slice has since changed or is gone; the copy is made from these values instead.
+function duplicateTimeSlot(id, vals) {
+    const row = vals ? null : document.getElementById(`ts-row-${id}`);
+    if (!row && !vals) return;
     if (typeof _mgControlled === 'function' && _mgControlled()) { _mgBlockFreeSlot('duplicated'); return; }
     // Check if subject is already fully scheduled before duplicating
     const _dupCode = _currentSubjectCode;
@@ -7399,24 +7531,29 @@ function duplicateTimeSlot(id) {
             if (_dupSched >= _dupHours) {
                 showValidationModal('Subject Fully Scheduled',
                     `"${_dupCode}" already has all ${_dupHours}h scheduled. ` +
-                    `Cannot duplicate — no additional sessions needed.`);
+                    (vals ? 'The copied slice can\'t be pasted here — remove or shorten one of its slices first, ' +
+                            'or paste it into a subject that still needs hours.'
+                          : 'Cannot duplicate — no additional sessions needed.'));
                 return;
             }
         }
     }
     // Copy all fields: day, start, end, room
-    const day    = row.querySelector('.ts-day-sel')?.value      || '';
-    const start  = row.querySelector('.ts-start-hidden')?.value || '';
-    const end    = row.querySelector('.ts-end-hidden')?.value   || '';
-    const roomId = row.querySelector('.ts-room-hidden')?.value  || '';
+    const day    = vals ? (vals.day   || '') : (row.querySelector('.ts-day-sel')?.value      || '');
+    const start  = vals ? (vals.start || '') : (row.querySelector('.ts-start-hidden')?.value || '');
+    const end    = vals ? (vals.end   || '') : (row.querySelector('.ts-end-hidden')?.value   || '');
+    const roomId = vals ? (vals.room  || '') : (row.querySelector('.ts-room-hidden')?.value  || '');
     const newId  = addNewTimeSlot(day, start, end, roomId);
     if (newId) {
         // Tag the new row with the origin values so save/drop can detect it is still unmodified.
         const newRow = document.getElementById(`ts-row-${newId}`);
         if (newRow) newRow.dataset.dupOrigin = [day, start, end, roomId].join('|');
         // Shared subject: the copy keeps the original slice's faculty.
-        const _srcFac = row.querySelector('.ts-fac-sel'), _dstFac = newRow?.querySelector('.ts-fac-sel');
-        if (_srcFac && _dstFac) { _dstFac.value = _srcFac.value; _dstFac.dataset.prev = _dstFac.value; _renumberSlices(); }
+        const _srcFacVal = vals ? vals.fac : row.querySelector('.ts-fac-sel')?.value;
+        const _dstFac = newRow?.querySelector('.ts-fac-sel');
+        if (_srcFacVal != null && _dstFac && Array.from(_dstFac.options).some(o => o.value === _srcFacVal)) {
+            _dstFac.value = _srcFacVal; _dstFac.dataset.prev = _dstFac.value; _renumberSlices();
+        }
         // The Day filter already ran while the row was being built (before it was tagged as
         // a duplicate) and dropped the copied day. Put it back now that the tag is set.
         const _dupSel = newRow?.querySelector('.ts-day-sel');
@@ -7507,11 +7644,10 @@ async function removeTimeSlot(id) {
         const status    = sess.status || 'Draft';
         const sliceDesc = `${sess.subjectcode || 'Unknown'} — ${sess.daydesc || ''} (${status})`;
 
-        // Published content is immutable outside Publish (api_delete_session refuses it).
-        // Removing a Published slice is a board edit that goes live through Save as Draft +
-        // Publish; removing a subject's LAST slice publishes the subject's removal.
+        // A Published slice is deleted for real right away: its subject is republished
+        // without it (the other slices stay exactly as they are — Published stays Published,
+        // Draft stays Draft). See _deletePublishedSliceNow.
         const _isPublishedSlice = String(status).toLowerCase() === 'published';
-        let _publishedOutcome = null;
         if (_isPublishedSlice) {
             if (IS_LOCAL) {
                 await showValidationModal('Official Session',
@@ -7519,15 +7655,11 @@ async function removeTimeSlot(id) {
                     'time or room instead; Official sessions cannot be deleted here.');
                 return;
             }
-            _publishedOutcome = await _removePublishedSlice(row, sess, sliceDesc);
-            if (!_publishedOutcome) return;
+            await _deletePublishedSliceNow(id, row, sess, sliceDesc);
+            return;
         } else {
 
-        const ok1 = await showConfirmModal(
-            `You are about to delete this schedule:\n\n${sliceDesc}`,
-            'Delete Schedule'
-        );
-        if (!ok1) return;
+        if (!(await _confirmDeleteSlice(sliceDesc))) return;
 
 
         const versionid = sess.versionid || null;
@@ -7601,11 +7733,7 @@ async function removeTimeSlot(id) {
         }
 
     } else {
-        const ok1 = await showConfirmModal(
-            "You are about to delete this schedule slice.",
-            'Delete Schedule'
-        );
-        if (!ok1) return;
+        if (!(await _confirmDeleteSlice(''))) return;
 
 
         // This slice was never saved to DB, so the removal is a pure local mutation — safe to undo.
@@ -7685,33 +7813,48 @@ async function removeTimeSlot(id) {
     });
 }
 
-/* Remove a Published slice. Never deletes or publishes anything: Published data is
-   immutable outside Publish (api_delete_session refuses it). The removal is a board edit;
-   Save as Draft records it (remaining slices, or — for a subject's last slice — an explicit
-   removal-marker Draft), and only an explicit Publish makes it live.
-   Returns 'board' (removed on the board) or null (cancelled). */
-async function _removePublishedSlice(row, sess, sliceDesc) {
-    const code      = String(sess.subjectcode || _currentSubjectCode || '').toUpperCase();
-    const sectionId = document.getElementById('sel_section')?.value || '';
-    const otherRows = Array.from(document.querySelectorAll('.ts-row')).filter(r => r !== row &&
-        (r.querySelector('.ts-day-sel')?.value || r.querySelector('.ts-start-hidden')?.value));
+/* The one confirmation for deleting a slice: "Delete this slice?" — Cancel / Delete. */
+async function _confirmDeleteSlice(sliceDesc, extra) {
+    const v = await showChoiceModal(
+        `Delete this slice?${sliceDesc ? `\n\n${sliceDesc}` : ''}${extra ? `\n\n${extra}` : ''}`,
+        'Delete Slice',
+        [{ value: false, label: 'Cancel', kind: 'cancel' }, { value: true, label: 'Delete', kind: 'ok' }]);
+    return v === true;
+}
 
-    const ok = await showConfirmModal(
-        otherRows.length
-            ? `Remove this slice from the board?\n\n${sliceDesc}\n\n` +
-              'The live Published schedule changes only after you Save as Draft and then Publish.'
-            : `This is the last time slice of ${code}.\n\n` +
-              `Removing it removes ${code} from this section's schedule on the board. ` +
-              'Save as Draft records the removal; the live Published schedule changes only ' +
-              'after you Publish.',
-        otherRows.length ? 'Remove Published Slice' : 'Remove Subject'
-    );
-    if (!ok) return null;
-    const hideKey = (typeof _dbHideKeyForEntry === 'function') ? _dbHideKeyForEntry(sess) : null;
-    if (hideKey) {
-        window._removedPublishedOccurrences.set(hideKey, { sectionId: String(sectionId), code });
+/* Delete a Published slice for real, now. Only that slice goes: its subject is republished
+   from the LIVE data without it (_deletePublishedSlice — the same Publish checks), so the
+   subject's other Published slices stay Published and its Draft slices stay Draft; deleting
+   the last slice removes the subject from the live schedule (its faculty stays assigned).
+   The subject's slices are then reloaded (they get new ids), so unsaved edits on its other
+   slices are kept safe by asking to save or undo them first. */
+async function _deletePublishedSliceNow(id, row, sess, sliceDesc) {
+    const others = Array.from(document.querySelectorAll('#time-slots-container > .ts-row')).filter(r => r !== row);
+    const unsaved = others.filter(r => {
+        const rid = parseInt(String(r.id).replace('ts-row-', ''), 10);
+        const dirty = (typeof _dirtySliceIds !== 'undefined' && _dirtySliceIds.has(rid)) || r.dataset.dirty === 'true';
+        return dirty && !!(r.querySelector('.ts-day-sel')?.value || r.querySelector('.ts-start-hidden')?.value);
+    });
+    if (unsaved.length) {
+        await showValidationModal('Save Your Other Changes First',
+            `${unsaved.length === 1 ? 'Another slice has' : `${unsaved.length} other slices have`} unsaved changes. ` +
+            'Click SAVE AS DRAFT (or undo them with Ctrl+Z) first, then delete this slice — ' +
+            'deleting it reloads this subject\'s slices, which would lose those changes.');
+        return false;
     }
-    return 'board';
+    const code = String(sess.subjectcode || _currentSubjectCode || '').toUpperCase();
+    if (!(await _confirmDeleteSlice(sliceDesc, others.some(r => r.querySelector('.ts-day-sel')?.value)
+            ? 'It is removed from the live schedule right away. The other slices stay as they are.'
+            : `It is ${code}'s last slice, so ${code} is removed from this section's live schedule.`))) return false;
+    const sd = {
+        subjectcode: sess.subjectcode,
+        dbKey: `${sess.subjectcode}_${sess.daydesc || ''}_${sess.starttimeid || ''}`,
+        room_id: sess.roomid || row.querySelector('.ts-room-hidden')?.value || '',
+    };
+    if (!sess.versionid || !(await _deletePublishedSlice(sd, sess.versionid))) return false;
+    if (typeof _activeSliceId !== 'undefined' && _activeSliceId === id) _activeSliceId = null;
+    await _afterPublishedDelete(sd);
+    return true;
 }
 
 function _sliceStatusHtmlFor(existingJson) {
@@ -7779,6 +7922,33 @@ function onTsDayChange(id) {
     const _sem = document.getElementById('sel_sem')?.value || '';
     if (_dayVal) _prefetchRoomsOccupancyForDay(_dayVal, _ay, _sem).catch(() => {});
     else _applyRoomAvailabilityFilter(id);
+    _recheckSharedRoom(id);
+}
+
+/* Room picked first, Day / Start / End set (or changed) afterwards: the same "Share this
+   room?" notice as picking a shared room after the time (_confirmSharedRoom). "Choose
+   another room" — or a room already full at that time — sets the slice's room to TBA so
+   another can be picked. A room + day + time already agreed to is not asked again. */
+const _srRecheckTimers = {};
+function _recheckSharedRoom(id) {
+    if (window._mgApplying || window._srConfirmed) return;
+    clearTimeout(_srRecheckTimers[id]);
+    // Short wait: picking a start then an end right after asks once, about the final time.
+    _srRecheckTimers[id] = setTimeout(async () => {
+        if (window._mgApplying) return;
+        const row  = document.getElementById(`ts-row-${id}`);
+        const room = row?.querySelector('.ts-room-hidden')?.value || '';
+        if (!room || room === 'TBA' || !(window.SHARED_ROOM_LIMITS || {})[String(room)]) return;
+        const day   = row.querySelector('.ts-day-sel')?.value || '';
+        const start = row.querySelector('.ts-start-hidden')?.value || '';
+        const end   = row.querySelector('.ts-end-hidden')?.value || '';
+        if (!day || !start || !end) return;
+        const key = [room, day, start, end].join('|');
+        if (row.dataset.srOk === key) return;
+        if (await _confirmSharedRoom(id, room)) { row.dataset.srOk = key; return; }
+        window._srConfirmed = true;
+        try { tsSel('tsr', id, 'TBA'); } finally { window._srConfirmed = false; }
+    }, 350);
 }
 
 function onTsStartChange(id) {
@@ -7803,6 +7973,7 @@ function onTsStartChange(id) {
     _filterEndTimeItems(id, startVal);
     _applyRoomAvailabilityFilter(id);
     _renderTimeRecommendations(id);
+    _recheckSharedRoom(id);
 }
 
 function _filterEndTimeItems(id, startVal) {
@@ -9894,17 +10065,24 @@ window.triggerCascade = async function(skipGridRender) {
     if (flPanel && flPanel.style.display !== 'none') {
         const _cascAy  = document.getElementById('sel_ay')?.value  || '';
         const _cascSem = document.getElementById('sel_sem')?.value || '';
-        const flText = document.getElementById('flFacText');
-        if (flText) flText.textContent = '— Select Faculty —';
-        document.getElementById('fl-emp-type').textContent    = '—';
-        document.getElementById('fl-max-units').textContent   = '—';
-        document.getElementById('fl-total-units').textContent = '—';
-        document.getElementById('fl-avail-units').textContent = '—';
-        if (!_cascAy || !_cascSem) {
-            _flShowMsg('Select Academic Year and Semester to view faculty load.');
-        } else {
-            _flShowMsg('Select a faculty member above');
+        const _flPick = window._flUserPick;
+        if (_flPick?.emp && _cascAy && _cascSem) {
+            // Keep the faculty the user picked — just reload it for the current term.
             await _initFlFacultyMenu();
+            selectFlFaculty(_flPick.emp, _flPick.name);
+        } else {
+            const flText = document.getElementById('flFacText');
+            if (flText) flText.textContent = '— Select Faculty —';
+            document.getElementById('fl-emp-type').textContent    = '—';
+            document.getElementById('fl-max-units').textContent   = '—';
+            document.getElementById('fl-total-units').textContent = '—';
+            document.getElementById('fl-avail-units').textContent = '—';
+            if (!_cascAy || !_cascSem) {
+                _flShowMsg('Select Academic Year and Semester to view faculty load.');
+            } else {
+                _flShowMsg('Select a faculty member above');
+                await _initFlFacultyMenu();
+            }
         }
     }
 
@@ -10506,6 +10684,11 @@ function _applyRoomAvailabilityFilter(rowId) {
     if (!row || !list) return;
 
     list.querySelectorAll('.ts-ss-item.room-unavailable').forEach(i => i.classList.remove('room-unavailable'));
+    list.querySelectorAll('.ts-ss-item[data-shared]').forEach(i => {
+        i.classList.remove('room-shared-full');
+        i.querySelector('.ts-shared-hint')?.remove();
+        if (i.title && /^Shared room/.test(i.title)) i.removeAttribute('title');
+    });
     list.querySelectorAll('.ts-ss-item.room-merge-at').forEach(i => {
         if (!i.classList.contains('room-merge-at')) return;
         i.classList.remove('room-merge-at');
@@ -10574,19 +10757,31 @@ function _applyRoomAvailabilityFilter(rowId) {
         const ranges = [...dbRanges, ...(localByRoom[rid] || [])]
             .filter(r => !(typeof _mgSameEvent === 'function' && _mgSameEvent(r, row.dataset.mergeEvent || '', _mgSect)))
             .map(r => (typeof _mgMergeCandidate === 'function' && _mgMergeCandidate(r)) ? Object.assign({}, r, { merge: true }) : r);
-        // Shared room: unavailable only where it already holds its limit of sections.
+        // Shared room (Settings > Shared Rooms): stays in the list whatever is booked there.
+        // It says how many sections already use it at this time; when it already holds its
+        // limit it is greyed out (choosing it explains why) instead of disappearing.
         const _sharedLim = (window.SHARED_ROOM_LIMITS || {})[String(rid)];
         if (_sharedLim) {
+            const secOf = (r, i) => String(r.section_id ?? r.sectionname ?? r.versionid ?? ('i' + i));
             const groups = _sharedRoomRanges(ranges.map((r, i) => ({
                 startIdx: r.startIdx, endIdx: r.endIdx, tag: _sharedFlexTag(r.subjectcode || r.subject_code),
-                sec: String(r.section_id ?? r.sectionname ?? r.versionid ?? ('i' + i)) })), _sharedLim,
+                sec: secOf(r, i) })), _sharedLim,
                 _sharedFlexTag(_currentSubjectCode || document.getElementById('sel_subj')?.value || ''));
-            const blocked = groups.filter(g => (startIdx < g.endIdx && endIdx > g.startIdx) && !g.flex
+            const full = groups.some(g => (startIdx < g.endIdx && endIdx > g.startIdx) && !g.flex
                 && !(g.merge && startIdx === g.startIdx && endIdx === g.endIdx));
-            if (blocked.length) {
-                item.classList.add('room-unavailable');
-                item.title = 'Shared room is full at this time.';
+            const here = new Set(ranges.map((r, i) => (startIdx < r.endIdx && endIdx > r.startIdx) ? secOf(r, i) : null)
+                .filter(s => s && s !== String(_mgSect)));
+            const hint = document.createElement('span');
+            hint.className = 'ts-shared-hint';
+            if (full) {
+                item.classList.add('room-shared-full');
+                hint.textContent = ` · full (${_sharedLim}/${_sharedLim})`;
+                item.title = `Shared room is full at this time — it already holds ${_sharedLim} sections.`;
+            } else if (here.size) {
+                hint.textContent = ` · ${here.size} section${here.size === 1 ? '' : 's'} here`;
+                item.title = `Shared room: ${here.size} other section${here.size === 1 ? '' : 's'} use it at this time (up to ${_sharedLim} at once).`;
             }
+            if (hint.textContent) item.appendChild(hint);
             return;
         }
         const blocks = r => typeof _mgRangeBlocks === 'function'
@@ -10692,9 +10887,10 @@ function _getOccupiedRanges(roomId, day, ay, sem, excludeTempId, excludeVersionI
    at any moment of [startId, endId) INCLUDING this one. Saved sessions come from
    /api/get_room_schedule (other sections' Published/Draft classes), unsaved ones from the
    editor; the slice being edited and this section's own other rows are not counted twice. */
-async function _sharedRoomPlaceCheck(roomId, day, startId, endId, ay, sem) {
-    const limit = (window.SHARED_ROOM_LIMITS || {})[String(roomId)];
-    if (!limit) return null;
+/* The other sections' classes in a room on one day: saved ones (/api/get_room_schedule —
+   other sections' Published/Draft classes) and the editor's unsaved ones. This section's own
+   rows and the slice being edited are left out. [{ s, e, key, label, code }] — s/e timeslot ids. */
+async function _sharedRoomDayClasses(roomId, day, ay, sem) {
     const curSect = String(document.getElementById('sel_section')?.value || '');
     const edit = window.currentEditSession || null;
     const items = [];
@@ -10707,9 +10903,11 @@ async function _sharedRoomPlaceCheck(roomId, day, startId, endId, ay, sem) {
             if (edit && x.subjectcode === edit.subjectcode && x.daydesc === edit.daydesc &&
                 x.starttimeid === edit.starttimeid) return;
             if (typeof _isDbRowHidden === 'function' && _isDbRowHidden(x)) return;
+            const sec = String(x.sectionname || '').trim(), prog = String(x.programcode || '').trim();
             items.push({ s: x.starttimeid, e: x.endtimeid,
                          key: String(x.section_id ?? x.sectionname ?? x.versionid),
-                         label: x.sectionname || (x.programcode ? `${x.programcode}-${x.year_level || ''}` : ''),
+                         label: sec ? (prog && !sec.toUpperCase().includes(prog.toUpperCase()) ? `${prog} ${sec}` : sec)
+                                    : (prog ? `${prog} ${x.year_level || ''}`.trim() : ''),
                          code: x.subjectcode });
         });
     } catch (e) { /* counted from the editor's own rows only */ }
@@ -10723,7 +10921,13 @@ async function _sharedRoomPlaceCheck(roomId, day, startId, endId, ay, sem) {
                      label: c.section_name || c.course || '', code: c.subject_code });
     });
     // This section's own rows are this class, not another one sharing the room.
-    const others = items.filter(it => !(curSect && it.key === curSect));
+    return items.filter(it => !(curSect && it.key === curSect));
+}
+
+async function _sharedRoomPlaceCheck(roomId, day, startId, endId, ay, sem) {
+    const limit = (window.SHARED_ROOM_LIMITS || {})[String(roomId)];
+    if (!limit) return null;
+    const others = await _sharedRoomDayClasses(roomId, day, ay, sem);
     // Classes may overlap in a shared room at any times — only its limit of sections counts.
     // Most sections in the room at any moment of this class, this one included.
     const inside = others.filter(it => it.s < endId && it.e > startId);
@@ -10734,7 +10938,56 @@ async function _sharedRoomPlaceCheck(roomId, day, startId, endId, ay, sem) {
         if (n > count) { count = n; at = here; }
     });
     return { ok: count <= limit, reason: count <= limit ? null : 'full', limit, count,
-             sections: [...new Set(at.map(it => it.label).filter(Boolean))] };
+             sections: [...new Set(at.map(it => it.label).filter(Boolean))],
+             // every other class overlapping this time (for the "share this room?" notice)
+             overlapping: inside };
+}
+
+/* Choosing a shared room for a slice whose Day/Start/End are set: if other sections use the
+   room at that time, ask first — "Do you want to share PUP GYM with BSIT 1-1 …?". A room that
+   is already full at that time is refused with the reason. Resolves true = go ahead. */
+async function _confirmSharedRoom(rowId, roomId) {
+    const row = document.getElementById(`ts-row-${rowId}`);
+    const day   = row?.querySelector('.ts-day-sel')?.value || '';
+    const start = row?.querySelector('.ts-start-hidden')?.value || '';
+    const end   = row?.querySelector('.ts-end-hidden')?.value || '';
+    const ay  = document.getElementById('sel_ay')?.value  || '';
+    const sem = document.getElementById('sel_sem')?.value || '';
+    const sId = getTimeSlotIndex(start), eId = getTimeSlotIndex(end);
+    if (!day || !sId || !eId || eId <= sId) return true;          // nothing to share yet
+    const chk = await _sharedRoomPlaceCheck(roomId, day, sId, eId, ay, sem);
+    if (!chk) return true;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const room = (allRooms.find(r => String(r.id) === String(roomId)) || {}).name || 'This room';
+    const t = id => _TS_TIMES[id - 1] || '';
+    const when = `${day}, ${start} – ${end}`;
+    if (!chk.ok) {
+        await uiAlert({ title: 'Shared room is full', tone: 'error',
+            html: `<b>${esc(room)}</b> already holds its limit of <b>${chk.limit}</b> sections on <b>${esc(when)}</b>.` +
+                  ' Choose another room or time.' });
+        return false;
+    }
+    const occ = chk.overlapping || [];
+    if (!occ.length) return true;                                  // free at this time
+    // One line per section: its subject(s) and time(s) in the room.
+    const bySec = new Map();
+    occ.forEach(o => {
+        const k = o.key;
+        if (!bySec.has(k)) bySec.set(k, { label: o.label || 'Another section', parts: [] });
+        bySec.get(k).parts.push(`${o.code || ''} ${t(o.s)} – ${t(o.e)}`.trim());
+    });
+    const secs = [...bySec.values()];
+    const names = secs.map(s => s.label);
+    const who = names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+    const list = secs.map(s => `<li><b>${esc(s.label)}</b> — ${esc([...new Set(s.parts)].join(', '))}</li>`).join('');
+    return await uiConfirm({
+        title: 'Share this room?', icon: 'fa-door-open',
+        html: `Do you want to share <b>${esc(room)}</b> with <b>${esc(who)}</b>?` +
+              `<div style="text-align:left;margin:10px 0 4px;font-size:.84em;color:#555;">Also in this room on ${esc(when)}:</div>` +
+              `<ul style="text-align:left;margin:0 0 6px;padding-left:18px;font-size:.84em;">${list}</ul>` +
+              `<div style="font-size:.78em;color:#888;">Shared room — up to ${chk.limit} sections at once (Settings → Shared Rooms).</div>`,
+        confirmText: 'Yes, share room', cancelText: 'Choose another room',
+    });
 }
 
 /* A shared room's day as ranges. Classes may overlap there at any times, so each class
@@ -10905,8 +11158,9 @@ function _applyRoomOccupancyFilter(sliceId) {
                 viewRoom: window._gridRoomId || '',      // room shown via the room dropdown above the calendar
                 // Faculty shown in the FACULTY LOAD tab — the last one picked, not the
                 // open subject's faculty (which the restore below would otherwise show).
-                flFac: window._flCurrentFac ? window._flCurrentFac.emp : '',
-                flFacName: window._flCurrentFac ? window._flCurrentFac.name : '',
+                flFac: (window._flUserPick || window._flCurrentFac || {}).emp || '',
+                flFacName: (window._flUserPick || window._flCurrentFac || {}).name || '',
+                flUser: !!window._flUserPick,   // the user picked it (so it stays through refreshes)
                 // Only a context the user actually picked (labels filled in) is worth restoring.
                 picked: !!(val('sel_prog') && !/^-?select/i.test(txt('bc-prog-text'))),
             }));
@@ -10935,6 +11189,9 @@ function _applyRoomOccupancyFilter(sliceId) {
         // A link that brings its own context (e.g. from Generate Schedule) wins.
         const q = new URLSearchParams(location.search);
         if (q.get('prog') || q.get('ay') || q.get('sect')) return;
+        // Restore the user's Faculty Load pick first, so the refreshes the steps below
+        // trigger (opening the section/subject) keep showing it instead of the subject's faculty.
+        if (ctx.flUser && ctx.flFac) window._flUserPick = { emp: String(ctx.flFac), name: ctx.flFacName || '' };
         try {
             if (ctx.ay && typeof selectBcAy === 'function') {
                 selectBcAy(ctx.ay, ctx.ayLabel || ctx.ay); await _wait(300);
@@ -11071,9 +11328,10 @@ function switchEditorTab(tab, el) {
             document.getElementById('flFacText').textContent      = '— Select Faculty —';
         } else {
             _initFlFacultyMenu().then(() => {
-                // Auto-load current faculty when tab is opened
-                const _eid  = _lockedFacultyId || document.getElementById('sel_faculty')?.value || '';
-                const _name = _lockedFacultyName || document.getElementById('fac_display_name')?.value || '';
+                // Reopen on the faculty the user picked here; otherwise the open subject's faculty.
+                const _pick = window._flUserPick;
+                const _eid  = _pick?.emp || _lockedFacultyId || document.getElementById('sel_faculty')?.value || '';
+                const _name = (_pick?.emp ? _pick.name : '') || _lockedFacultyName || document.getElementById('fac_display_name')?.value || '';
                 if (_eid) selectFlFaculty(_eid, _name);
             });
         }
@@ -11809,7 +12067,7 @@ async function _initFlFacultyMenu() {
     }
 
     menu.insertAdjacentHTML('beforeend', src.map(f =>
-        `<div class="fl-fac-opt" data-name="${(f.name || f.id || '').toLowerCase().replace(/"/g,'&quot;')}" onclick="selectFlFaculty('${(f.id||'').toString().replace(/'/g,"\\'")}','${(f.name||'').replace(/'/g,"\\'")}')">
+        `<div class="fl-fac-opt" data-name="${(f.name || f.id || '').toLowerCase().replace(/"/g,'&quot;')}" onclick="_flPickFaculty('${(f.id||'').toString().replace(/'/g,"\\'")}','${(f.name||'').replace(/'/g,"\\'")}')">
             ${f.name || f.id || '—'}
         </div>`
     ).join(''));
@@ -11824,8 +12082,10 @@ function _flPanelIsVisible() {
 /* Refresh the Faculty Load panel with the given (or currently active) faculty */
 async function _refreshFlIfVisible(empNum, name) {
     if (!_flPanelIsVisible()) return;
-    const eid   = empNum || _lockedFacultyId || document.getElementById('sel_faculty')?.value || '';
-    const ename = name   || _lockedFacultyName || document.getElementById('fac_display_name')?.value || '';
+    // The faculty the user picked in this tab stays on screen through every refresh.
+    const pick  = window._flUserPick;
+    const eid   = pick?.emp  || empNum || _lockedFacultyId || document.getElementById('sel_faculty')?.value || '';
+    const ename = (pick?.emp ? pick.name : '') || name || _lockedFacultyName || document.getElementById('fac_display_name')?.value || '';
     if (!eid) return;
     const trigEl = document.getElementById('flFacText');
     if (trigEl && ename) trigEl.textContent = ename;
@@ -11870,7 +12130,20 @@ function _flIsRegSlice(s) { return _FL_WKDAYS.has(s.days || '') && _flEndHr(s) <
 // `buckets` object. This removes the old client-side algorithm duplicate entirely so the
 // FACULTY LOAD tab, the assignment-time validation gate, and the GA can never drift.
 
+// The faculty the user picked in the FACULTY LOAD dropdown. Once set, every automatic
+// refresh (after a save, opening a subject, reopening the tab, changing the term, F5)
+// reloads THIS faculty — it changes only when the user picks another one.
+window._flUserPick = window._flUserPick || null;
+function _flPickFaculty(empNum, name) {
+    window._flUserPick = { emp: String(empNum || ''), name: name || '' };
+    return selectFlFaculty(empNum, name);
+}
+
+// Each load gets a token; a slower, older load that finishes later is dropped, so the
+// panel can never jump back to an earlier faculty.
+let _flLoadToken = 0;
 async function selectFlFaculty(empNum, name) {
+    const _tok = ++_flLoadToken;
     window._flCurrentFac = { emp: String(empNum || ''), name: name || '' };   // kept across F5
     document.getElementById('flFacText').textContent = name || empNum;
     document.getElementById('flFacMenu').classList.remove('fl-fac-open');
@@ -11886,6 +12159,7 @@ async function selectFlFaculty(empNum, name) {
     try {
         const res  = await fetch(`/api/faculty/teaching_assignments?emp_num=${encodeURIComponent(empNum)}&ay_id=${encodeURIComponent(ayId)}&sem=${encodeURIComponent(sem)}`);
         const data = await res.json();
+        if (_tok !== _flLoadToken) return;   // a newer faculty load started meanwhile
         if (!data.success) { _flShowMsg('Error: ' + (data.error || 'Unknown')); return; }
 
         // Buckets are now computed server-side (faculty_load.py) — the single source of
@@ -11954,7 +12228,7 @@ async function selectFlFaculty(empNum, name) {
 
         const cols = s => `
             <td>${s.subjectcode||'—'}${s._split
-                ? ' <span title="This session\'s hours are split across buckets — the portion that still fits here is counted, the rest overflows to TS." style="font-size:0.7em;color:#b8860b;font-weight:700;">(split)</span>'
+                ? ' <span title="This session\'s hours are split across buckets — the portion that still fits here is counted, the rest overflows to TS." style="font-size:0.7em;color:#daa520;font-weight:700;">(split)</span>'
                 : ''}</td>
             <td>${s.subjectname||'—'}</td>
             <td>${s.hrs ?? '—'}</td>
@@ -12026,7 +12300,7 @@ async function selectFlFaculty(empNum, name) {
         renderFlCalendar(_flCurrentSessions);
         if (IS_LOCAL) _flLoadLocalSchedule(empNum, name, ayId, sem);
     } catch(e) {
-        _flShowMsg('Failed to load: ' + e.message);
+        if (_tok === _flLoadToken) _flShowMsg('Failed to load: ' + e.message);
     }
 }
 
@@ -12207,7 +12481,7 @@ function renderFlCalendar(sessions) {
             const pill = document.createElement('div');
             pill.className = 'schedule-pill';
             pill.style.backgroundColor = (typeof getSubjectColor === 'function')
-                ? getSubjectColor(sess.subjectcode, String(sess.schedule_source || '').toLowerCase() === 'local') : '#630100';
+                ? getSubjectColor(sess.subjectcode, String(sess.schedule_source || '').toLowerCase() === 'local') : '#800000';
 
             const w     = (colWidth - 6) / (overlapCount || 1);
             const pillH = Math.max((sess.e - sess.s) * rowHeight - 6, 20);
@@ -12948,7 +13222,7 @@ function _buildScheduleTimetable(sessions, diffData = null) {
     const TOTAL_H    = (gridE - gridS) / 30 * SLOT_H;
 
     const COLORS = [
-        { bg:'#FFF9C4', border:'#F9A825', text:'#3e2800' },
+        { bg:'#FFF9C4', border:'#DAA520', text:'#3e2800' },
         { bg:'#BBDEFB', border:'#1976D2', text:'#0d2f5c' },
         { bg:'#F8BBD0', border:'#E91E63', text:'#5a0025' },
         { bg:'#C8E6C9', border:'#388E3C', text:'#1b3a1c' },
@@ -13000,7 +13274,7 @@ function _buildScheduleTimetable(sessions, diffData = null) {
         const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
         const lbl = `${h12}:${String(mn).padStart(2,'0')} ${ap}`;
         
-        timeLabelHtml += `<div style="position:absolute;top:${top}px;left:0;right:0;height:${SLOT_H}px;display:flex;align-items:center;justify-content:center;font-size:0.72rem;font-weight:800;color:#630100;background:#f8f9fa;border-bottom:1px solid #eee;border-right:1px solid #eee;box-sizing:border-box;user-select:none;">${lbl}</div>`;
+        timeLabelHtml += `<div style="position:absolute;top:${top}px;left:0;right:0;height:${SLOT_H}px;display:flex;align-items:center;justify-content:center;font-size:0.72rem;font-weight:800;color:#800000;background:#f8f9fa;border-bottom:1px solid #eee;border-right:1px solid #eee;box-sizing:border-box;user-select:none;">${lbl}</div>`;
     }
 
     // Horizontal slot dividers
@@ -13050,7 +13324,7 @@ function _buildScheduleTimetable(sessions, diffData = null) {
     const dayHdrCells = shownDays.map(d => `
         <div style="flex: 1; min-width: ${DAY_MIN_W}px; padding:10px 8px; text-align:center;
             font-size:0.72rem; font-weight:800; color:#ffffff; text-transform:uppercase;
-            border-right:1px solid #7a0100; border-bottom:1px solid #7a0100; background:#630100;
+            border-right:1px solid #800000; border-bottom:1px solid #800000; background:#800000;
             display:flex; align-items:center; justify-content:center;">
             ${d.toUpperCase()}
         </div>`).join('');
@@ -13060,8 +13334,8 @@ function _buildScheduleTimetable(sessions, diffData = null) {
     // Return the grid structure (display: flex; flex-direction: column fixes the whitespace)
     return `
     <div style="display:flex; flex-direction:column; width:100%; min-width: 800px; border:1px solid #ddd; border-radius:4px; overflow:hidden; background:#fff; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
-        <div style="display:flex; width:100%; position:sticky; top:0; z-index:5; background:#630100;">
-            <div style="width:${TIME_W}px; flex-shrink:0; background:#630100; border-right:1px solid #7a0100; border-bottom:1px solid #7a0100; display:flex; align-items:center; justify-content:center; color:white; font-size:0.72rem; font-weight:800;">TIME</div>
+        <div style="display:flex; width:100%; position:sticky; top:0; z-index:5; background:#800000;">
+            <div style="width:${TIME_W}px; flex-shrink:0; background:#800000; border-right:1px solid #800000; border-bottom:1px solid #800000; display:flex; align-items:center; justify-content:center; color:white; font-size:0.72rem; font-weight:800;">TIME</div>
             ${dayHdrCells}
         </div>
         <div style="display:flex; width:100%;">
@@ -13121,7 +13395,7 @@ async function viewVersionInline(btn) {
     const leftPane = document.createElement('div');
     leftPane.className = 'vhv-left';
     leftPane.id = 'vhvLeft';
-    leftPane.innerHTML = '<div class="vhv-loading"><i class="fas fa-spinner fa-spin" style="color:#630100;font-size:1rem;"></i> Loading snapshot…</div>';
+    leftPane.innerHTML = '<div class="vhv-loading"><i class="fas fa-spinner fa-spin" style="color:#800000;font-size:1rem;"></i> Loading snapshot…</div>';
 
     const rightPane = document.createElement('div');
     rightPane.className = 'vhv-right';
@@ -13196,7 +13470,7 @@ async function viewVersionInline(btn) {
 
     // Load timetable for a revision
     async function vhvLoadTimetable(vid) {
-        leftPane.innerHTML = '<div class="vhv-loading"><i class="fas fa-spinner fa-spin" style="color:#630100;font-size:1rem;"></i> Loading snapshot…</div>';
+        leftPane.innerHTML = '<div class="vhv-loading"><i class="fas fa-spinner fa-spin" style="color:#800000;font-size:1rem;"></i> Loading snapshot…</div>';
         try {
             const res  = await fetch(`/api/schedule/versions/${vid}/sessions`);
             const data = await res.json();
@@ -13325,10 +13599,10 @@ function _showRestoreChoiceModal_UNUSED(typeLabel, origStatus) {
     const defaultMode  = isPublished ? 'replace' : 'draft';
 
     const optATitle    = 'Restore as Draft';
-    const optABadge    = isPublished ? '' : '<span style="background:#8b1a1a;color:#fff;padding:1px 7px;border-radius:10px;font-size:0.62rem;letter-spacing:0.5px;">RECOMMENDED</span>';
+    const optABadge    = isPublished ? '' : '<span style="background:#800000;color:#fff;padding:1px 7px;border-radius:10px;font-size:0.62rem;letter-spacing:0.5px;">RECOMMENDED</span>';
     const optADesc     = 'Creates a new Draft from this snapshot. The current Published is untouched. Subject may appear as PUB/DRAFT if a Published revision also exists.';
     const optBTitle    = isPublished ? 'Restore as Published' : 'Full Replace (Draft)';
-    const optBBadge    = isPublished ? '<span style="background:#8b1a1a;color:#fff;padding:1px 7px;border-radius:10px;font-size:0.62rem;letter-spacing:0.5px;">RECOMMENDED</span>' : '';
+    const optBBadge    = isPublished ? '<span style="background:#800000;color:#fff;padding:1px 7px;border-radius:10px;font-size:0.62rem;letter-spacing:0.5px;">RECOMMENDED</span>' : '';
     const optBDesc     = isPublished
         ? 'The restored snapshot becomes the new current active Published revision. The current Published is archived first.'
         : `Archive the current Draft and replace it with this snapshot.`;
@@ -13340,11 +13614,11 @@ function _showRestoreChoiceModal_UNUSED(typeLabel, origStatus) {
         const box = document.createElement('div');
         box.style.cssText = 'background:#fff;border-radius:10px;max-width:480px;width:92%;box-shadow:0 10px 40px rgba(0,0,0,0.28);font-family:inherit;overflow:hidden;';
 
-        const selStyle   = 'border:2px solid #8b1a1a;border-radius:8px;padding:14px 16px;margin-bottom:10px;cursor:pointer;background:#fdf2f2;transition:border-color 0.15s,background 0.15s;';
+        const selStyle   = 'border:2px solid #800000;border-radius:8px;padding:14px 16px;margin-bottom:10px;cursor:pointer;background:#fdf2f2;transition:border-color 0.15s,background 0.15s;';
         const unselStyle = 'border:2px solid #ddd;border-radius:8px;padding:14px 16px;margin-bottom:18px;cursor:pointer;background:#fff;transition:border-color 0.15s,background 0.15s;';
 
         box.innerHTML = `
-        <div style="padding:14px 20px;background:#8b1a1a;color:#fff;display:flex;align-items:center;gap:10px;">
+        <div style="padding:14px 20px;background:#800000;color:#fff;display:flex;align-items:center;gap:10px;">
             <i class="fas fa-undo-alt"></i>
             <span style="font-size:0.9rem;font-weight:900;letter-spacing:0.3px;text-transform:uppercase;">Restore Revision</span>
         </div>
@@ -13356,11 +13630,11 @@ function _showRestoreChoiceModal_UNUSED(typeLabel, origStatus) {
             <div id="rcm-opt-draft" class="rcm-option" onclick="_rcmSelect(this,'draft')"
                  style="${defaultMode === 'draft' ? selStyle : unselStyle.replace('margin-bottom:18px','margin-bottom:10px')}">
                 <div style="display:flex;align-items:center;gap:10px;">
-                    <div style="width:16px;height:16px;border-radius:50%;border:2px solid ${defaultMode==='draft'?'#8b1a1a':'#bbb'};background:${defaultMode==='draft'?'#8b1a1a':'#fff'};flex-shrink:0;display:flex;align-items:center;justify-content:center;">
+                    <div style="width:16px;height:16px;border-radius:50%;border:2px solid ${defaultMode==='draft'?'#800000':'#bbb'};background:${defaultMode==='draft'?'#800000':'#fff'};flex-shrink:0;display:flex;align-items:center;justify-content:center;">
                         ${defaultMode==='draft' ? '<div style="width:6px;height:6px;border-radius:50%;background:#fff;"></div>' : ''}
                     </div>
                     <div>
-                        <div style="font-size:0.82rem;font-weight:900;color:${defaultMode==='draft'?'#8b1a1a':'#333'};">${optATitle} ${optABadge}</div>
+                        <div style="font-size:0.82rem;font-weight:900;color:${defaultMode==='draft'?'#800000':'#333'};">${optATitle} ${optABadge}</div>
                         <div style="font-size:0.73rem;color:#666;margin-top:3px;line-height:1.5;">${optADesc}</div>
                     </div>
                 </div>
@@ -13369,11 +13643,11 @@ function _showRestoreChoiceModal_UNUSED(typeLabel, origStatus) {
             <div id="rcm-opt-replace" class="rcm-option" onclick="_rcmSelect(this,'replace')"
                  style="${defaultMode === 'replace' ? selStyle.replace('margin-bottom:10px','margin-bottom:18px') : unselStyle}">
                 <div style="display:flex;align-items:center;gap:10px;">
-                    <div style="width:16px;height:16px;border-radius:50%;border:2px solid ${defaultMode==='replace'?'#8b1a1a':'#bbb'};background:${defaultMode==='replace'?'#8b1a1a':'#fff'};flex-shrink:0;display:flex;align-items:center;justify-content:center;">
+                    <div style="width:16px;height:16px;border-radius:50%;border:2px solid ${defaultMode==='replace'?'#800000':'#bbb'};background:${defaultMode==='replace'?'#800000':'#fff'};flex-shrink:0;display:flex;align-items:center;justify-content:center;">
                         ${defaultMode==='replace' ? '<div style="width:6px;height:6px;border-radius:50%;background:#fff;"></div>' : ''}
                     </div>
                     <div>
-                        <div style="font-size:0.82rem;font-weight:900;color:${defaultMode==='replace'?'#8b1a1a':'#333'};">${optBTitle} ${optBBadge}</div>
+                        <div style="font-size:0.82rem;font-weight:900;color:${defaultMode==='replace'?'#800000':'#333'};">${optBTitle} ${optBBadge}</div>
                         <div style="font-size:0.73rem;color:#666;margin-top:3px;line-height:1.5;">${optBDesc}</div>
                     </div>
                 </div>
@@ -13381,7 +13655,7 @@ function _showRestoreChoiceModal_UNUSED(typeLabel, origStatus) {
         </div>
         <div style="padding:10px 24px 20px;display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #f0f0f0;">
             <button id="rcm-cancel" style="padding:9px 20px;border:1.5px solid #ddd;border-radius:6px;background:#fff;color:#555;font-size:0.78rem;font-weight:800;letter-spacing:1px;text-transform:uppercase;cursor:pointer;">Cancel</button>
-            <button id="rcm-confirm" style="padding:9px 22px;border:none;border-radius:6px;background:#8b1a1a;color:#fff;font-size:0.78rem;font-weight:800;letter-spacing:1px;text-transform:uppercase;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+            <button id="rcm-confirm" style="padding:9px 22px;border:none;border-radius:6px;background:#800000;color:#fff;font-size:0.78rem;font-weight:800;letter-spacing:1px;text-transform:uppercase;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
                 <i class="fas fa-undo-alt"></i> Restore
             </button>
         </div>`;
@@ -13392,10 +13666,10 @@ function _showRestoreChoiceModal_UNUSED(typeLabel, origStatus) {
             document.querySelectorAll('.rcm-option').forEach(o => {
                 const radio = o.querySelector('div > div:first-child');
                 if (o === el) {
-                    o.style.border = '2px solid #8b1a1a';
+                    o.style.border = '2px solid #800000';
                     o.style.background = '#fdf2f2';
-                    radio.style.background = '#8b1a1a';
-                    radio.style.borderColor = '#8b1a1a';
+                    radio.style.background = '#800000';
+                    radio.style.borderColor = '#800000';
                     radio.innerHTML = '<div style="width:6px;height:6px;border-radius:50%;background:#fff;margin:auto;"></div>';
                 } else {
                     o.style.border = '2px solid #ddd';
@@ -13644,11 +13918,19 @@ function _restorePanel(p) {
         cont.appendChild(row);   // back in snapshot order
     });
     // Slices added after the snapshot stay (adding one isn't an undo step); re-sync them so
-    // their calendar preview survives the restored array.
+    // their calendar preview survives the restored array. Except a slice made by Copy /
+    // Ctrl+V (p.dropIds): that copy WAS the undo step, so undoing it removes the slice.
+    const dropIds = new Set(p.dropIds || []);
     Array.from(cont.querySelectorAll(':scope > .ts-row')).forEach(row => {
-        if (inSnap.has(_sliceRowId(row))) return;
+        const rid = _sliceRowId(row);
+        if (inSnap.has(rid)) return;
+        if (dropIds.has(rid)) {
+            row.remove();
+            if (typeof _activeSliceId !== 'undefined' && _activeSliceId === rid) _activeSliceId = null;
+            return;
+        }
         cont.appendChild(row);
-        _syncSliceToPending(_sliceRowId(row));
+        _syncSliceToPending(rid);
     });
     _dirtySliceIds.clear();
     p.dirty.forEach(id => _dirtySliceIds.add(id));
@@ -13678,17 +13960,29 @@ function _restoreSnapshot(snap) {
     _renderCalendarNow();
     _updateUndoRedoButtons();
 }
+// The state left behind by an undo/redo, to go back to later. Slices the step brings back
+// (in `target` but not here — a pasted copy on redo, a removed slice on undo) are marked to
+// be removed again when this state is restored (_restorePanel's dropIds).
+function _snapshotLeaving(target) {
+    const cur = _snapshotState();
+    const here = new Set(cur.panel.rows.map(r => r.id));
+    const back = ((target.panel && target.panel.rows) || []).map(r => r.id).filter(id => !here.has(id));
+    if (back.length) cur.panel.dropIds = back;
+    return cur;
+}
 function _undo() {
     if (window._dndBusy || !_undoStack.length) return;
     if (!_snapshotFitsPanel(_undoStack[_undoStack.length - 1])) { _clearHistoryStacks(); return; }
-    _redoStack.push(_snapshotState());
-    _restoreSnapshot(_undoStack.pop());
+    const target = _undoStack.pop();
+    _redoStack.push(_snapshotLeaving(target));
+    _restoreSnapshot(target);
 }
 function _redo() {
     if (window._dndBusy || !_redoStack.length) return;
     if (!_snapshotFitsPanel(_redoStack[_redoStack.length - 1])) { _clearHistoryStacks(); return; }
-    _undoStack.push(_snapshotState());
-    _restoreSnapshot(_redoStack.pop());
+    const target = _redoStack.pop();
+    _undoStack.push(_snapshotLeaving(target));
+    _restoreSnapshot(target);
 }
 function _updateUndoRedoButtons() {
     const u = document.getElementById('mnavUndoIcon');
@@ -13730,6 +14024,172 @@ onTsDayChange = function(id) {
     _mgFacultyMergeRoomFor(id).catch(() => {});
     return r;
 };
+
+/* ── Slice keyboard shortcuts ───────────────────────────────────────────────
+   Ctrl+C  copies the selected slice (the one clicked, or the one the cursor is in) —
+           its Day, Start, End and Room (and, for a shared subject, its faculty).
+   Ctrl+V  adds a new slice with those values (like the slice's Copy button), at the bottom;
+           drag it by its ⋮⋮ handle to move it.
+   Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z)  inside a slice's Day / Time / Room field undo / redo the
+           last slice change (a wrong time or room picked). While a search is being typed in
+           the field, Ctrl+Z first undoes the typing, as in any text box.
+   Outside text boxes Ctrl+Z / Ctrl+Y already work (the handler above). Typing, selecting
+   and copying text inside fields keep their normal behaviour. */
+// A slice made by the Copy button or Ctrl+V is one Undo step: Ctrl+Z removes it again,
+// Ctrl+Y brings it back (_restorePanel rebuilds it under its old id).
+const _origDuplicateTimeSlot = duplicateTimeSlot;
+duplicateTimeSlot = function(id, vals) {
+    const ids = () => Array.from(document.querySelectorAll('#time-slots-container > .ts-row')).map(_sliceRowId);
+    const before = _snapshotState(), had = ids();
+    const r = _origDuplicateTimeSlot.apply(this, arguments);
+    const added = ids().filter(x => !had.includes(x));
+    if (added.length) { before.panel.dropIds = added; _pushHistorySnapshot(before); }
+    return r;
+};
+
+let _sliceClipboard = null;
+function _sliceRowOf(el) { return el && el.closest ? el.closest('#time-slots-container > .ts-row') : null; }
+function _isTypingTarget(el) {
+    if (!el) return false;
+    if (el.isContentEditable || (el.tagName || '').toLowerCase() === 'textarea') return true;
+    return (el.tagName || '').toLowerCase() === 'input' && !el.readOnly &&
+           /^(text|search|email|number|tel|url|password|)$/i.test(el.type || '');
+}
+// A slice field's text still shows what is selected (nothing is being typed into it).
+function _sliceFieldCommitted(input) {
+    const m = /^(tsst|tset|tsr|tsd)-txt-(\d+)$/.exec(input.id || '');
+    if (!m) return true;
+    const hid = m[1] === 'tsd' ? document.getElementById(`ts-day-${m[2]}`) : document.getElementById(`${m[1]}-hid-${m[2]}`);
+    const v = hid ? hid.value : '';
+    if (!v) return input.value === '';
+    if (m[1] === 'tsr') {
+        const lbl = v === 'TBA' ? 'TBA — Room to be assigned' : (allRooms.find(r => String(r.id) === String(v))?.name || '');
+        return input.value === lbl;
+    }
+    return input.value === v;
+}
+function _copySlice(row) {
+    const id = _sliceRowId(row);
+    _sliceClipboard = {
+        ctx: _panelCtx(), id,
+        day:   row.querySelector('.ts-day-sel')?.value || '',
+        start: row.querySelector('.ts-start-hidden')?.value || '',
+        end:   row.querySelector('.ts-end-hidden')?.value || '',
+        room:  row.querySelector('.ts-room-hidden')?.value || '',
+        fac:   row.querySelector('.ts-fac-sel')?.value ?? null,
+    };
+    const num = row.querySelector('.ts-row-num span')?.textContent || 'Slice';
+    if (typeof showCornerToast === 'function')
+        showCornerToast(`${num} copied`, 'Press Ctrl+V to add a copy of it.', 'info', 2200);
+}
+function _pasteSlice() {
+    const c = _sliceClipboard;
+    if (!c || !_currentSubjectCode) return;
+    const sameCtx = c.ctx === _panelCtx();
+    const before = Array.from(document.querySelectorAll('#time-slots-container > .ts-row')).map(_sliceRowId);
+    duplicateTimeSlot(null, { day: c.day, start: c.start, end: c.end, room: c.room,
+                              fac: sameCtx ? c.fac : null });
+    const added = Array.from(document.querySelectorAll('#time-slots-container > .ts-row'))
+        .find(r => !before.includes(_sliceRowId(r)));
+    if (added) {
+        _selectSlice(_sliceRowId(added));
+        added.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+}
+document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (document.querySelector('.uid-overlay, .modal-overlay[style*="flex"]')) return;   // a dialog is open
+    const key = (e.key || '').toLowerCase();
+    const t = e.target;
+    const row = _sliceRowOf(t);
+    if (key === 'c' && !e.shiftKey) {
+        if (_isTypingTarget(t) && t.selectionStart !== t.selectionEnd) return;     // copying typed text
+        if (!row && String(window.getSelection ? window.getSelection() : '').trim()) return;  // copying page text
+        const src = row || (typeof _activeSliceId !== 'undefined' && _activeSliceId != null
+                            ? document.getElementById(`ts-row-${_activeSliceId}`) : null);
+        if (!src || !src.isConnected) return;
+        e.preventDefault();
+        _copySlice(src);
+        return;
+    }
+    if (key === 'v' && !e.shiftKey) {
+        if (_isTypingTarget(t)) return;                                            // pasting text into a box
+        if (!_sliceClipboard) return;
+        e.preventDefault();
+        _pasteSlice();
+        return;
+    }
+    // Inside a slice's field only — elsewhere the Undo/Redo handler above already runs.
+    if (row && (key === 'z' || key === 'y') && /^(input|select)$/i.test(t.tagName || '')) {
+        if (_isTypingTarget(t) && !_sliceFieldCommitted(t)) return;               // undo the typing first
+        e.preventDefault();
+        if (key === 'z' && !e.shiftKey) _undo(); else _redo();
+    }
+});
+
+/* ── Reorder slices: drag a slice by its ⋮⋮ handle (or focus the handle and press ↑ / ↓).
+   Only the order in this panel changes (and the SLICE numbers); it is one Undo step. ── */
+(function _sliceReorder() {
+    let drag = null;
+    const rowsOf = cont => Array.from(cont.querySelectorAll(':scope > .ts-row'));
+    const orderOf = cont => rowsOf(cont).map(r => r.id).join(',');
+    function finish(changed, before) {
+        if (!changed) return;
+        _renumberSlices();
+        _pushHistorySnapshot(before);
+    }
+    document.addEventListener('pointerdown', e => {
+        const h = e.target.closest && e.target.closest('.ts-drag-handle');
+        if (!h || e.button !== 0) return;
+        const row = h.closest('.ts-row'), cont = row && row.parentElement;
+        if (!cont || rowsOf(cont).length < 2) return;
+        e.preventDefault();
+        drag = { row, cont, before: _snapshotState(), order: orderOf(cont),
+                 scroller: cont.closest('.editor-right-panel-new') || document.scrollingElement };
+        try { h.setPointerCapture(e.pointerId); } catch (_) {}
+        row.classList.add('ts-dragging');
+        document.body.classList.add('ts-reordering');
+    });
+    document.addEventListener('pointermove', e => {
+        if (!drag) return;
+        const y = e.clientY;
+        let ref = null;
+        for (const r of rowsOf(drag.cont)) {
+            if (r === drag.row) continue;
+            const b = r.getBoundingClientRect();
+            if (y < b.top + b.height / 2) { ref = r; break; }
+        }
+        if (ref) { if (drag.row.nextElementSibling !== ref) drag.cont.insertBefore(drag.row, ref); }
+        else if (rowsOf(drag.cont).pop() !== drag.row) drag.cont.appendChild(drag.row);
+        // Near the panel's top / bottom edge: scroll it so a long list can be crossed.
+        const sb = drag.scroller.getBoundingClientRect ? drag.scroller.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+        if (y < sb.top + 40) drag.scroller.scrollTop -= 12;
+        else if (y > sb.bottom - 40) drag.scroller.scrollTop += 12;
+    });
+    const end = () => {
+        if (!drag) return;
+        const d = drag; drag = null;
+        d.row.classList.remove('ts-dragging');
+        document.body.classList.remove('ts-reordering');
+        finish(orderOf(d.cont) !== d.order, d.before);
+    };
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+    document.addEventListener('keydown', e => {
+        const h = e.target.closest && e.target.closest('.ts-drag-handle');
+        if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+        const row = h.closest('.ts-row'), cont = row && row.parentElement;
+        if (!cont) return;
+        e.preventDefault();
+        const before = _snapshotState();
+        const rows = rowsOf(cont), i = rows.indexOf(row);
+        if (e.key === 'ArrowUp' && i > 0) cont.insertBefore(row, rows[i - 1]);
+        else if (e.key === 'ArrowDown' && i < rows.length - 1) cont.insertBefore(rows[i + 1], row);
+        else return;
+        finish(true, before);
+        h.focus();
+    });
+})();
 
 // A recommendation sets Day — or Start and End — in one click: one undo step.
 const _origChooseRecommendedDay = _chooseRecommendedDay;
@@ -13874,6 +14334,7 @@ window.triggerCascade = async function(skipGridRender) {
         const genCodes = new Set(pendingManualSchedule.filter(c => c.fromGenerator &&
             (!c.section_id || String(c.section_id) === sect)).map(c => c.subject_code));
         const saved = secRows.find(r => {
+            if (r.regular_reference) return false;   // a Regular section's class, shown in a Bridging section: display only
             if (r.bridging_reserved) {   // the Bridging section's class: always blocks
                 const x = timeStrToSlotIdx(r.start_time), y = timeStrToSlotIdx(r.end_time);
                 return r.daydesc === slot.day && x && y > x && slot.si < y && ei > x;
@@ -14236,6 +14697,161 @@ window.triggerCascade = async function(skipGridRender) {
     else fit();
     window.addEventListener('load', fit);
     window.addEventListener('resize', later);
+})();
+</script>
+<script id="editorPanelResize">
+/* Desktop: the three panels (Curriculum Guide | calendar | Add Schedule) can be resized by
+   dragging the splitters between them, minimized to a thin rail with the splitter's arrow
+   button, and the calendar can be maximized (both side panels minimized) from the nav bar.
+   Double-click a splitter to go back to the default size. Widths are kept per browser.
+   Widths are set through --ms-left-w / --ms-right-w on .editor-wrapper (manualSchedule.css);
+   the calendar re-lays its schedule pills on its own (_watchCalendarWidths). */
+(function () {
+    const KEY = 'msEditorPanels.v1';
+    const RAIL = 36;                                   // minimized panel width
+    const MIN = { left: 200, right: 250 };
+    const MAX = { left: 520, right: 620 };
+    const MIN_CENTER = 420;                            // calendar never gets narrower than this
+    const SNAP = 140;                                  // drag below this -> minimize
+
+    const wrap  = document.querySelector('.editor-wrapper');
+    const panel = { left: document.getElementById('msLeftPanel'), right: document.getElementById('msRightPanel') };
+    if (!wrap || !panel.left || !panel.right) return;
+    const splitter = {
+        left:  wrap.querySelector('.ms-splitter[data-split="left"]'),
+        right: wrap.querySelector('.ms-splitter[data-split="right"]'),
+    };
+    const maxBtn = document.getElementById('msMaxToggle');
+    const isDesktop = () => window.innerWidth > 1024;   // responsive.css stacks panels below this
+
+    let state = { left: null, right: null, leftMin: false, rightMin: false, beforeMax: null };
+    try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+    const other = side => side === 'left' ? 'right' : 'left';
+    const defaultWidth = side => {             // same clamp() as the CSS default
+        const vw = window.innerWidth / 100;
+        return side === 'left' ? Math.min(260, Math.max(220, 19 * vw)) : Math.min(320, Math.max(250, 22 * vw));
+    };
+    const shownWidth = side => state[side + 'Min'] ? RAIL : (state[side] || defaultWidth(side));
+    const maxFor = side => {                   // leave the calendar at least MIN_CENTER
+        const room = wrap.clientWidth - shownWidth(other(side)) - MIN_CENTER - 40;
+        return Math.max(MIN[side], Math.min(MAX[side], room));
+    };
+
+    function apply() {
+        ['left', 'right'].forEach(side => {
+            const min = !!state[side + 'Min'];
+            panel[side].classList.toggle('ms-min', min);
+            const prop = '--ms-' + side + '-w';
+            if (min) wrap.style.setProperty(prop, RAIL + 'px');
+            else if (state[side]) wrap.style.setProperty(prop, Math.min(state[side], maxFor(side)) + 'px');
+            else wrap.style.removeProperty(prop);
+            const btn = splitter[side] && splitter[side].querySelector('.ms-split-btn');
+            if (btn) {
+                const name = side === 'left' ? 'Curriculum Guide' : 'Add Schedule';
+                const pointsLeft = (side === 'left') !== min;   // arrow points where the panel goes
+                btn.innerHTML = '<i class="fas fa-chevron-' + (pointsLeft ? 'left' : 'right') + '"></i>';
+                btn.title = (min ? 'Restore ' : 'Minimize ') + name + ' panel';
+            }
+        });
+        const maxed = state.leftMin && state.rightMin;
+        if (maxBtn) {
+            maxBtn.classList.toggle('fa-expand-alt', !maxed);
+            maxBtn.classList.toggle('fa-compress-alt', maxed);
+            maxBtn.title = maxed ? 'Restore side panels' : 'Maximize calendar (minimize both side panels)';
+        }
+    }
+
+    function setMin(side, min) {
+        state[side + 'Min'] = min;
+        if (!min && !(state.leftMin && state.rightMin)) state.beforeMax = null;
+        apply(); save();
+    }
+    function toggleMax() {
+        if (state.leftMin && state.rightMin) {
+            // back to how it was before maximizing (both open if that is unknown)
+            const prev = state.beforeMax || {};
+            state.leftMin = !!prev.leftMin;
+            state.rightMin = !!prev.rightMin;
+            state.beforeMax = null;
+        } else {
+            state.beforeMax = { leftMin: state.leftMin, rightMin: state.rightMin };
+            state.leftMin = state.rightMin = true;
+        }
+        apply(); save();
+    }
+
+    // Rails (the minimized panel itself) restore it
+    wrap.querySelectorAll('.ms-rail').forEach(r =>
+        r.addEventListener('click', () => setMin(r.dataset.rail, false)));
+
+    ['left', 'right'].forEach(side => {
+        const sp = splitter[side];
+        if (!sp) return;
+        sp.querySelector('.ms-split-btn').addEventListener('click', e => {
+            e.stopPropagation();
+            setMin(side, !state[side + 'Min']);
+        });
+        sp.addEventListener('dblclick', e => {
+            if (e.target.closest('.ms-split-btn')) return;
+            state[side] = null; state[side + 'Min'] = false;
+            apply(); save();
+        });
+        sp.addEventListener('keydown', e => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            const grow = (e.key === 'ArrowRight') === (side === 'left');
+            const cur = state[side + 'Min'] ? MIN[side] : shownWidth(side);
+            state[side + 'Min'] = false;
+            state[side] = Math.max(MIN[side], Math.min(maxFor(side), cur + (grow ? 20 : -20)));
+            apply(); save();
+        });
+
+        sp.addEventListener('pointerdown', e => {
+            if (e.button !== 0 || e.target.closest('.ms-split-btn') || !isDesktop()) return;
+            e.preventDefault();
+            sp.setPointerCapture(e.pointerId);
+            const startX = e.clientX;
+            const startW = panel[side].getBoundingClientRect().width;
+            document.body.classList.add('ms-resizing');
+            sp.classList.add('ms-active');
+            const move = ev => {
+                const dx = ev.clientX - startX;
+                const w = startW + (side === 'left' ? dx : -dx);
+                if (w < SNAP) { state[side + 'Min'] = true; }
+                else {
+                    state[side + 'Min'] = false;
+                    state[side] = Math.round(Math.max(MIN[side], Math.min(maxFor(side), w)));
+                }
+                apply();
+            };
+            const up = () => {
+                sp.removeEventListener('pointermove', move);
+                sp.removeEventListener('pointerup', up);
+                sp.removeEventListener('pointercancel', up);
+                document.body.classList.remove('ms-resizing');
+                sp.classList.remove('ms-active');
+                if (!(state.leftMin && state.rightMin)) state.beforeMax = null;
+                apply(); save();
+                window.dispatchEvent(new Event('resize'));   // let other layout code re-measure
+            };
+            sp.addEventListener('pointermove', move);
+            sp.addEventListener('pointerup', up);
+            sp.addEventListener('pointercancel', up);
+        });
+    });
+
+    if (maxBtn) {
+        maxBtn.addEventListener('click', toggleMax);
+        maxBtn.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleMax(); }
+        });
+    }
+
+    let t = null;
+    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(apply, 80); });
+    apply();
 })();
 </script>
 <!-- Local Scheduler conflict presenters (Save: _presentLocalEffectiveConflicts, Publish:

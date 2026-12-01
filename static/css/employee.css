@@ -5,7 +5,7 @@
 .employee-container { 
     max-width: 100%; /* Take full width of dashboard area */
     padding: 20px 30px;
-    font-family: 'Inter', 'Segoe UI', sans-serif; /* Clean modern font */
+    font-family: 'Montserrat', 'Segoe UI', sans-serif; /* Clean modern font */
 }
 
 :root { 
@@ -83,7 +83,7 @@
     color: #fff;
     border: 1px solid var(--pup-maroon);
 }
-.btn-archive-solid:hover { background-color: #5c0000; border-color: #5c0000; }
+.btn-archive-solid:hover { background-color: #600000; border-color: #600000; }
 
 /* Faculty Name column header sorts the table (sortTable in employee.acad.js). */
 .th-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
@@ -161,7 +161,7 @@
 .ftl-table-wrap { max-height: 380px; overflow-y: auto; border: 1px solid #eee; border-radius: 8px; }
 .ftl-table { width: 100%; border-collapse: collapse; }
 .ftl-table th {
-    position: sticky; top: 0; background: #faf5f5; color: #630100;
+    position: sticky; top: 0; background: #faf5f5; color: #800000;
     padding: 10px 14px; text-align: left; font-size: .72rem; font-weight: 800;
     text-transform: uppercase; letter-spacing: .4px; border-bottom: 1px solid #eee;
 }
@@ -277,7 +277,7 @@
     align-items: center;
     gap: 6px;
 }
-.btn-outline-action:hover { background: #fdf5f5; border-color: #800000; }
+.btn-outline-action:hover { background: #fdf5f5; border-color: #600000; }
 
 
 
@@ -424,11 +424,11 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-bottom: 4px solid #f1c40f; 
+    border-bottom: 4px solid #ffdf00; 
 }
 .modal-header h2 { margin: 0; font-size: 1.1rem; letter-spacing: 1px; }
 .close-btn { font-size: 24px; cursor: pointer; transition: 0.2s; }
-.close-btn:hover { color: #f1c40f; }
+.close-btn:hover { color: #ffdf00; }
 
 /* --- FACULTY SCHEDULE / LOAD POPUP --- */
 .fac-popup-content { width: 800px; max-width: 92vw; }
@@ -546,7 +546,7 @@
     transition: 0.2s;
     text-decoration: none;
 }
-.btn-save:hover, .btn-restore:hover { background: #6a0000; }
+.btn-save:hover, .btn-restore:hover { background: #600000; }
 .btn-cancel { 
     background: white; 
     color: #555; 
@@ -675,7 +675,7 @@
 }
 
 .btn-restore-pill:hover {
-    background-color: #6a0000;
+    background-color: #600000;
 }
 
 /* Filter bar: every control (search box, dropdowns, Specialization picker) is the
@@ -721,7 +721,7 @@
     overflow: hidden;
 }
 .import-conflict-header {
-    background: #7a0000;
+    background: #800000;
     color: white;
     padding: 16px 20px;
     display: flex;
@@ -796,10 +796,10 @@
 }
 .btn-conflict-cancel:hover { background: #f0f0f0; }
 .btn-conflict-continue {
-    background: #7a0000; color: white; border: none;
+    background: #800000; color: white; border: none;
     padding: 8px 22px; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 0.84rem;
 }
-.btn-conflict-continue:hover { background: #5a0000; }
+.btn-conflict-continue:hover { background: #600000; }
 .btn-conflict-continue:disabled { background: #bbb; cursor: not-allowed; }
 
 /* ─── Review table – column widths & readable inputs ────────────────────── */
@@ -984,7 +984,7 @@
 }
 .spec-search-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spec-search-trigger:hover,
-.spec-search-wrapper.open .spec-search-trigger { border-color: #800000; }
+.spec-search-wrapper.open .spec-search-trigger { border-color: #600000; }
 .spec-search-chevron { font-size: 0.65rem; color: #999; flex-shrink: 0; transition: transform 0.15s; }
 .spec-search-wrapper.open .spec-search-chevron { transform: rotate(180deg); }
 .spec-search-menu {
@@ -1012,13 +1012,13 @@
 .spec-search-list { max-height: 220px; overflow-y: auto; }
 .spec-search-option { padding: 8px 12px; cursor: pointer; font-size: 0.78rem; color: #333; border-bottom: 1px solid #f0f0f0; }
 .spec-search-option:last-child { border-bottom: none; }
-.spec-search-option:hover { background: #fdf5f5; color: #800000; }
+.spec-search-option:hover { background: #fdf5f5; color: #600000; }
 
 /* ── Inline form error banner (Add/Edit Faculty) ──────────────────────────
    Matches this app's existing inline-error convention (e.g. the Rooms
    modals' .rm-error) so a failed submit reads the same way everywhere. */
 .form-error-banner {
-    background: #fff5f5; border: 1px solid #f5c0c0; color: #9b0000;
+    background: #fff5f5; border: 1px solid #f5c0c0; color: #800000;
     border-radius: 6px; padding: 10px 14px; font-size: 0.83rem;
     margin: 0 0 14px; display: flex; align-items: center; gap: 8px;
 }

@@ -28,7 +28,7 @@
   box-shadow: 0 24px 60px rgba(40,0,0,.35);
   overflow: auto;
 }
-.share-modal::backdrop { background: rgba(70,0,0,.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.share-modal::backdrop { background: rgba(128,0,0,.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
 .share-modal[open] { animation: share-in .22s ease-out; }
 @keyframes share-in { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
 
@@ -59,7 +59,7 @@
 }
 .share-qr-img {
   width: 184px; margin: 0 auto .8rem; padding: 6px; background: #fff; border-radius: 12px;
-  box-shadow: 0 2px 10px rgba(90,0,0,.08);
+  box-shadow: 0 2px 10px rgba(128,0,0,.08);
 }
 .share-qr-img img { width: 100%; height: auto; image-rendering: pixelated; }
 .share-qr h3 { color: var(--text); font-size: 1rem; }

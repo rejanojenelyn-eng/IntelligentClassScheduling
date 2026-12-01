@@ -67,8 +67,9 @@ def test_room_report_adds_only_active_published_local():
 
 def test_room_report_filters_apply_to_both_sources():
     b=block("_room_report_fetch","def _room_report_groups")
-    for f in ("sem.academicyearid IN", "sem.semestertype IN", "b.buildingid = %s",
-              "r.roomtype = %s", "r.roomid = %s"):
+    # Building / Room are multi-pick in Reports, so they filter with IN (...)
+    for f in ("sem.academicyearid IN", "sem.semestertype IN", "b.buildingid IN",
+              "r.roomtype = %s", "r.roomid IN"):
         assert f in b
 
 def test_admin_room_report_data_uses_the_same_live_rows():
@@ -119,7 +120,9 @@ def test_class_export_historical_query_does_not_join_local_scheduler():
 def test_historical_fallback_is_added_after_effective_current_resolution():
     b=block("_sch_exp_fetch","_SCH_WEEKDAY_ORDER")
     assert b.index("current_rows = norm_rows + local_rows") < b.index("hist_extra")
-    assert "hist_extra     = [r for r in hist_rows if r['SubjectCode'] not in norm_with_time]" in b
+    # history yields only to a current timed row of the SAME subject + Academic Year + Semester
+    assert "norm_with_time = {(r['SubjectCode'], r['AcademicYear'], r['SemesterType']) for r in current_rows if r['Time']}" in b
+    assert "if (r['SubjectCode'], r['AcademicYear'], r['SemesterType']) not in norm_with_time]" in b
 
 def test_academic_offerings_history_remains_official_version_history():
     b=block("_fetch_report_data","# ─── Report title mapping")

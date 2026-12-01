@@ -49,8 +49,8 @@
         font-weight: 800;
     }
     .view-toggles .toggle-btn.active {
-        background: #630100 !important;
-        border-color: #630100 !important;
+        background: #800000 !important;
+        border-color: #800000 !important;
         color: #fff !important;
         opacity: 1 !important;
     }
@@ -75,6 +75,7 @@
     <div class="cs-filter-box">
         <div class="cs-filter-box-top">
             <span class="cs-filter-label"><i class="fas fa-sliders-h"></i> FILTER CONTROLS</span>
+            <button type="button" class="fc-btn fc-on-dark fc-link" data-filter-clear=".cs-filter-box .cs-filter-row" title="Clear Program, Year Level and Section"><i class="fas fa-rotate-left"></i> Clear All</button>
         </div>
         <div class="cs-filter-row">
             <!-- ACAD YEAR — locked to current, read-only -->
@@ -106,7 +107,7 @@
                         <div class="prog-search-list" id="fcsProgList"></div>
                     </div>
                 </div>
-                <select id="view_prog" onchange="fcsOnProgChange()" style="display:none;">
+                <select id="view_prog" onchange="fcsOnProgChange()" style="display:none;" data-clear-label="#fcsProgTriggerText">
                     <option value="">SELECT</option>
                 </select>
             </div>

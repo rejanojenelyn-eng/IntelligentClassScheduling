@@ -104,7 +104,7 @@ function showAlertPopup(type, msg, duration) {
 // anything the user must read or decide.
 function showCornerToast(title, msg, type, duration) {
     const kind = ['success', 'warning', 'info', 'error'].includes(type) ? type : 'success';
-    const color = { success: '#2e7d32', warning: '#c8860a', info: '#1a6fa0', error: '#c0392b' }[kind];
+    const color = { success: '#2e7d32', warning: '#daa520', info: '#1a6fa0', error: '#c0392b' }[kind];
     const icon  = { success: 'fa-check-circle', warning: 'fa-exclamation-triangle',
                     info: 'fa-info-circle', error: 'fa-exclamation-circle' }[kind];
     let stack = document.getElementById('cornerToastStack');

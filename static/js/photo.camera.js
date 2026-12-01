@@ -14,7 +14,7 @@
         style.id = 'pcStyles';
         style.textContent = `
         .pc-overlay { position: fixed; inset: 0; z-index: 10090; background: rgba(30, 10, 10, 0.6);
-            display: flex; align-items: center; justify-content: center; padding: 16px; font-family: 'Inter', sans-serif; }
+            display: flex; align-items: center; justify-content: center; padding: 16px; font-family: 'Montserrat', sans-serif; }
         .pc-dialog { background: #fff; border-radius: 14px; width: 100%; max-width: 480px; padding: 20px;
             box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3); }
         .pc-title { color: #800000; font-weight: 800; font-size: 1.1rem; margin-bottom: 4px; }

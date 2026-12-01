@@ -2,8 +2,8 @@
    with search, and the weekly schedule. Shared by the Academic Head's and the Admin's
    Rooms pages (popup) and the full /room/view page. */
 :root {
-    --rd-maroon: #8b1a1a;
-    --rd-maroon-dk: #6e1010;
+    --rd-maroon: #800000;
+    --rd-maroon-dk: #800000;
     --rd-pink: #fdecee;
     --rd-pink-2: #fbdde1;
     --rd-pink-line: #f4c9cf;
@@ -135,7 +135,7 @@
 .rd-pill {
     height: 100%; box-sizing: border-box; background: var(--rd-sched); border-left: 4px solid var(--rd-sched-edge);
     border-radius: 6px; padding: 6px 9px; display: flex; flex-direction: column; gap: 2px; overflow: hidden;
-    box-shadow: 0 1px 2px rgba(139,26,26,.08);
+    box-shadow: 0 1px 2px rgba(128,0,0,.08);
 }
 .rd-pill-code { font-size: .8rem; font-weight: 900; color: var(--rd-maroon-dk); }
 .rd-pill-sect, .rd-pill-time, .rd-pill-instr { font-size: .7rem; color: #5a4a4c; line-height: 1.3; }

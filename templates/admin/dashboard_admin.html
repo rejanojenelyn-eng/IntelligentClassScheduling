@@ -231,8 +231,8 @@ document.addEventListener('DOMContentLoaded', function () {
                       borderColor: '#800000', backgroundColor: 'rgba(128,0,0,0.12)', fill: true,
                       tension: 0.35, pointRadius: 3, pointBackgroundColor: '#800000', borderWidth: 2 },
                     { label: 'Logins', data: LOGIN_CHART.map(d => d.logins),
-                      borderColor: '#d9a441', backgroundColor: 'transparent', fill: false,
-                      tension: 0.35, pointRadius: 3, pointBackgroundColor: '#d9a441', borderWidth: 2,
+                      borderColor: '#daa520', backgroundColor: 'transparent', fill: false,
+                      tension: 0.35, pointRadius: 3, pointBackgroundColor: '#daa520', borderWidth: 2,
                       borderDash: [4, 3] }
                 ]
             },
@@ -258,7 +258,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 labels: ['Published', 'Pending', 'Draft'],
                 datasets: [{
                     data: total ? vals : [1],
-                    backgroundColor: total ? ['#7a0000', '#e8a93a', '#9aa0a6'] : ['#ececec'],
+                    backgroundColor: total ? ['#800000', '#daa520', '#9aa0a6'] : ['#ececec'],
                     borderColor: '#fff', borderWidth: 2
                 }]
             },

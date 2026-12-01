@@ -19,16 +19,16 @@
         style.id = 'uiDialogStyles';
         style.textContent = `
         .uid-overlay { position: fixed; inset: 0; z-index: 10100; background: rgba(40, 0, 0, 0.45);
-            display: flex; align-items: center; justify-content: center; padding: 16px; font-family: 'Inter', sans-serif; }
+            display: flex; align-items: center; justify-content: center; padding: 16px; font-family: 'Montserrat', sans-serif; }
         .uid-card { background: #fff; border-radius: 14px; width: 100%; max-width: 440px; padding: 26px 24px 22px;
             text-align: center; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25); border-top: 5px solid #800000;
             animation: uidIn .16s ease-out; }
         @keyframes uidIn { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
-        .uid-icon { width: 52px; height: 52px; border-radius: 50%; background: #fff8e1; color: #d48806;
+        .uid-icon { width: 52px; height: 52px; border-radius: 50%; background: #fff8e1; color: #daa520;
             display: flex; align-items: center; justify-content: center; font-size: 1.3rem; margin: 0 auto 12px; }
         .uid-card.success .uid-icon { background: #eef8f1; color: #1a6b3c; }
         .uid-card.error .uid-icon { background: #fdecec; color: #9b1c1c; }
-        .uid-title { color: #4b0a0a; font-size: 1.1rem; font-weight: 800; margin: 0 0 8px; }
+        .uid-title { color: #800000; font-size: 1.1rem; font-weight: 800; margin: 0 0 8px; }
         .uid-text { color: #555; font-size: 0.9rem; line-height: 1.55; margin: 0 0 20px; }
         .uid-text strong { color: #800000; }
         .uid-note { display: block; margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #fff8e1;
@@ -37,10 +37,10 @@
         .uid-btn { padding: 11px 18px; border-radius: 8px; font-weight: 800; font-size: 0.82rem; cursor: pointer;
             flex: 1 1 160px; font-family: inherit; letter-spacing: .3px; }
         .uid-ok { background: #800000; border: 2px solid #800000; color: #fff; }
-        .uid-ok:hover { background: #5c0000; border-color: #5c0000; }
+        .uid-ok:hover { background: #600000; border-color: #600000; }
         .uid-cancel { background: #fff; border: 2px solid #ccc; color: #666; }
-        .uid-cancel:hover { border-color: #800000; color: #800000; }
-        .uid-btn:focus-visible { outline: 3px solid rgba(128, 0, 0, 0.3); outline-offset: 2px; }`;
+        .uid-cancel:hover { border-color: #600000; color: #600000; }
+        .uid-btn:focus-visible { outline: 3px solid rgba(96, 0, 0, 0.3); outline-offset: 2px; }`;
         document.head.appendChild(style);
     }
 

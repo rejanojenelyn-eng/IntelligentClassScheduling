@@ -26,7 +26,7 @@
 .card-green { box-shadow: 0 10px 30px rgba(40, 167, 69, 0.12); }
 .card-orange { box-shadow: 0 10px 30px rgba(253, 126, 20, 0.12); }
 .card-blue { box-shadow: 0 10px 30px rgba(0, 123, 255, 0.12); }
-.card-yellow { box-shadow: 0 10px 30px rgba(255, 193, 7, 0.15); }
+.card-yellow { box-shadow: 0 10px 30px rgba(255, 223, 0, 0.15); }
 .card-purple { box-shadow: 0 10px 30px rgba(111, 66, 193, 0.12); }
 .card-pink { box-shadow: 0 10px 30px rgba(232, 62, 140, 0.12); }
 .card-red { box-shadow: 0 10px 30px rgba(220, 53, 69, 0.12); }
@@ -36,7 +36,7 @@
 .card-green .card-icon { color: #28a745; }
 .card-orange .card-icon { color: #fd7e14; }
 .card-blue .card-icon { color: #007bff; }
-.card-yellow .card-icon { color: #ffc107; }
+.card-yellow .card-icon { color: #ffdf00; }
 .card-purple .card-icon { color: #6f42c1; }
 .card-pink .card-icon { color: #e83e8c; }
 .card-red .card-icon { color: #dc3545; }
@@ -46,13 +46,13 @@
 
 
 .btn-generate { background-color: #888888; color: #ffffff; border: none; border-radius: 20px; padding: 6px 24px; font-size: 10px; font-weight: 800; letter-spacing: 1.5px; pointer-events: none; transition: all 0.3s ease; }
-.report-card:hover .btn-generate { background-color: #800000; transform: scale(1.05); box-shadow: 0 4px 10px rgba(128, 0, 0, 0.3); }
+.report-card:hover .btn-generate { background-color: #600000; transform: scale(1.05); box-shadow: 0 4px 10px rgba(96, 0, 0, 0.3); }
 
 
 /* ══════════════════════════════════════════════════
    REPORT FILTER MODAL
 ══════════════════════════════════════════════════ */
-.rpt-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.60); z-index: 1400; align-items: center; justify-content: center; padding: 16px; font-family: Arial, sans-serif; }
+.rpt-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.60); z-index: 1400; align-items: center; justify-content: center; padding: 16px; font-family: 'Montserrat', sans-serif; }
 .rpt-overlay.open { display: flex !important; }
 
 
@@ -60,7 +60,7 @@
 @keyframes rpt-pop { from { transform: scale(.93); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
 
-.rpt-hdr { background: linear-gradient(135deg, #630100, #4b0a0a); color: #fff; padding: 18px 24px; display: flex; align-items: center; justify-content: space-between; }
+.rpt-hdr { background: linear-gradient(135deg, #800000, #800000); color: #fff; padding: 18px 24px; display: flex; align-items: center; justify-content: space-between; }
 .rpt-hdr-left { display: flex; align-items: center; gap: 14px; }
 .rpt-hdr-icon { width: 44px; height: 44px; background: rgba(255,255,255,.15); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; }
 .rpt-hdr-title { font-size: 1rem; font-weight: 800; }
@@ -70,18 +70,18 @@
 
 
 .rpt-body { padding: 24px; overflow-y: auto; flex: 1; }
-.rpt-section-lbl { font-size: .72rem; font-weight: 800; text-transform: uppercase; color: #630100; border-left: 3px solid #630100; padding-left: 8px; margin-bottom: 14px; }
+.rpt-section-lbl { font-size: .72rem; font-weight: 800; text-transform: uppercase; color: #800000; border-left: 3px solid #800000; padding-left: 8px; margin-bottom: 14px; }
 .rpt-field-row { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
 .rpt-field { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 5px; }
 .rpt-field label { font-size: .72rem; font-weight: 700; color: #555; text-transform: uppercase; }
 .rpt-field select { padding: 9px 11px; border: 1.5px solid #e0e0e0; border-radius: 8px; font-size: .86rem; background: #fafafa; color: #333; outline: none; transition: 0.2s; width: 100%; }
-.rpt-field select:focus { border-color: #630100; box-shadow: 0 0 0 3px rgba(99,1,0,.1); background: #fff; }
+.rpt-field select:focus { border-color: #800000; box-shadow: 0 0 0 3px rgba(128,0,0,.1); background: #fff; }
 
 
 .rpt-footer { padding: 16px 24px; border-top: 1px solid #f0e8e8; display: flex; justify-content: flex-end; gap: 10px; background: #fafafa; }
 .rpt-btn-cancel { padding: 9px 22px; border: 1.5px solid #ccc; border-radius: 8px; background: #fff; color: #555; font-size: .86rem; font-weight: 600; cursor: pointer; transition: 0.2s; }
 .rpt-btn-cancel:hover { background: #f5f5f5; border-color: #aaa; }
-.rpt-btn-preview { padding: 9px 24px; border: none; border-radius: 8px; background: linear-gradient(135deg, #630100, #4b0a0a); color: #fff; font-size: .86rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: 0.2s; }
+.rpt-btn-preview { padding: 9px 24px; border: none; border-radius: 8px; background: linear-gradient(135deg, #800000, #800000); color: #fff; font-size: .86rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: 0.2s; }
 .rpt-btn-preview:hover { opacity: .9; transform: translateY(-1px); }
 
 
@@ -89,23 +89,23 @@
    CLASS SCHEDULE — multi-select checkbox filters + layout choice
 ══════════════════════════════════════════════════ */
 .rpt-cb-group { margin-bottom: 16px; }
-.rpt-cb-group-title { font-size: .72rem; font-weight: 800; text-transform: uppercase; color: #630100; margin-bottom: 8px; }
+.rpt-cb-group-title { font-size: .72rem; font-weight: 800; text-transform: uppercase; color: #800000; margin-bottom: 8px; }
 .rpt-cb-list { display: flex; flex-wrap: wrap; gap: 8px; max-height: 130px; overflow-y: auto; padding: 6px; border: 1.5px solid #eee; border-radius: 8px; }
 .rpt-cb-item { display: flex; align-items: center; gap: 6px; font-size: .78rem; padding: 5px 10px; background: #fafafa; border-radius: 6px; cursor: pointer; }
 .rpt-cb-item input { cursor: pointer; }
 /* Type-to-search above a long checkbox list (Class Schedule → Program) */
 .rpt-cb-search { display: flex; align-items: center; gap: 8px; padding: 7px 10px; margin-bottom: 6px; border: 1.5px solid #e3e3e3; border-radius: 8px; background: #fff; }
-.rpt-cb-search:focus-within { border-color: #630100; }
+.rpt-cb-search:focus-within { border-color: #800000; }
 .rpt-cb-search i { color: #999; font-size: .8rem; }
 .rpt-cb-search input { flex: 1; min-width: 0; border: 0; outline: 0; font-size: .8rem; background: transparent; }
-.rpt-cb-sel { font-size: .7rem; color: #630100; font-weight: 700; white-space: nowrap; }
-.rpt-cb-sel a { color: #630100; margin-left: 6px; cursor: pointer; text-decoration: underline; font-weight: 600; }
+.rpt-cb-sel { font-size: .7rem; color: #800000; font-weight: 700; white-space: nowrap; }
+.rpt-cb-sel a { color: #800000; margin-left: 6px; cursor: pointer; text-decoration: underline; font-weight: 600; }
 .rpt-cb-none { width: 100%; font-size: .76rem; color: #999; padding: 6px 4px; }
 .rpt-layout-row { display: flex; gap: 12px; }
 .rpt-layout-card { flex: 1; border: 2px solid #eee; border-radius: 8px; padding: 14px; text-align: center; cursor: pointer; font-size: .82rem; font-weight: 600; color: #555; transition: 0.15s; }
 .rpt-layout-card i { display: block; font-size: 1.3rem; margin-bottom: 6px; color: #999; }
-.rpt-layout-card.selected { border-color: #630100; background: #fff0f0; color: #630100; }
-.rpt-layout-card.selected i { color: #630100; }
+.rpt-layout-card.selected { border-color: #800000; background: #fff0f0; color: #800000; }
+.rpt-layout-card.selected i { color: #800000; }
 </style>
 {% endblock %}
 
@@ -178,7 +178,11 @@
                     <div class="rpt-hdr-sub" id="rptHdrSub">Set filters then click Preview</div>
                 </div>
             </div>
-            <button class="rpt-hdr-close" onclick="closeReportModal()">&#215;</button>
+            <div style="display:flex;align-items:center;gap:8px;">
+                <button type="button" class="fc-btn fc-on-dark" data-filter-clear="#rptBodyContent"
+                        title="Clear every filter in this report"><i class="fas fa-rotate-left"></i> Clear All</button>
+                <button class="rpt-hdr-close" onclick="closeReportModal()">&#215;</button>
+            </div>
         </div>
         <div class="rpt-body" id="rptBodyContent"></div>
         <div class="rpt-footer">
@@ -199,7 +203,10 @@
                 <h2>Curriculum List Report</h2>
                 <p>Select which curricula to include in the report</p>
             </div>
-            <button class="curr-exp-close" onclick="closeRptCurrSelModal()">&#215;</button>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
+                <button type="button" class="fc-btn fc-on-dark" data-filter-clear-fn="_rptCurrSelClearAll" title="Clear the search and untick every curriculum"><i class="fas fa-rotate-left"></i> Clear All</button>
+                <button class="curr-exp-close" onclick="closeRptCurrSelModal()">&#215;</button>
+            </div>
         </div>
         <div class="curr-exp-body">
             <div class="curr-exp-section">
@@ -242,7 +249,10 @@
                 <div class="room-exp-header-title">Room &amp; Building List Report</div>
                 <div class="room-exp-header-sub">Select which buildings to include in the report</div>
             </div>
-            <button class="room-exp-close-btn" onclick="closeRptRoomSelModal()"><i class="fas fa-times"></i></button>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
+                <button type="button" class="fc-btn fc-on-dark" data-filter-clear-fn="_rptRoomSelClearAll" title="Clear the search and untick every building"><i class="fas fa-rotate-left"></i> Clear All</button>
+                <button class="room-exp-close-btn" onclick="closeRptRoomSelModal()"><i class="fas fa-times"></i></button>
+            </div>
         </div>
         <div class="room-exp-body">
             <div>
@@ -288,7 +298,10 @@
                 <h2>Subject/Faculty Assignment</h2>
                 <p>Select Academic Year, Semester, and Faculty Type(s) below</p>
             </div>
-            <button class="emp-export-close" onclick="closeFacSubExportModal()">&#215;</button>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
+                <button type="button" class="fc-btn fc-on-dark" data-filter-clear-fn="_facSubClearAll" title="Clear every filter in this report"><i class="fas fa-rotate-left"></i> Clear All</button>
+                <button class="emp-export-close" onclick="closeFacSubExportModal()">&#215;</button>
+            </div>
         </div>
         <div class="emp-export-summary">
             <div class="emp-export-summary-icon"><i class="fas fa-list-alt"></i></div>
@@ -431,6 +444,9 @@ function openReportModal(reportType) {
     }
     if (reportType === 'room_schedule') {
         _rsSelectedLayout = 'table';
+        // Room list follows the chosen Building(s) and Room Type.
+        document.getElementById('rptRsBldgList')?.addEventListener('change', _rsFilterRooms);
+        document.getElementById('rptRsRoomType')?.addEventListener('change', _rsFilterRooms);
     }
     if (reportType === 'assignments') {
         _rptTaSelectedFacId = null;
@@ -497,11 +513,15 @@ function _buildFilterHTML(type) {
                 <div class="rpt-cb-list" data-select-all data-select-all-any>${ylOpts.map(o => cb('cs-yl-cb', o.value, o.label)).join('')}</div>
             </div>
             <div class="rpt-field-row">
-                <div class="rpt-field"><label>Section (optional)</label><select id="rptCsSection"><option value="">All Sections</option></select></div>
-                <div class="rpt-field"><label>Faculty (optional)</label><select id="rptCsFaculty"><option value="">All Faculty</option>${facOpts.map(o => `<option value="${o.value}">${o.label}</option>`).join('')}</select></div>
+                <div class="rpt-field"><label>Section (optional)</label>
+                    <div class="rpt-cb-list" id="rptCsSecList" data-multi-dd="All sections" data-match-label="cs-sec-cb"></div></div>
+                <div class="rpt-field"><label>Faculty (optional)</label>
+                    <div class="rpt-cb-list" id="rptCsFacList" data-multi-dd="All faculty">${RptPick.itemsHtml('cs-fac-cb',
+                        (faculty || []).map(f => ({ value: f.employeenumber, label: f.fullname, code: f.employeenumber })))}</div></div>
             </div>
             <div class="rpt-field-row">
-                <div class="rpt-field"><label>Room (optional)</label><select id="rptCsRoom"><option value="">All Rooms</option>${roomOpts.map(o => `<option value="${o.value}">${o.label}</option>`).join('')}</select></div>
+                <div class="rpt-field"><label>Room (optional)</label>
+                    <div class="rpt-cb-list" id="rptCsRoomList" data-multi-dd="All rooms">${RptPick.itemsHtml('cs-room-cb', _rptRoomItems(rooms))}</div></div>
             </div>
             <div class="rpt-cb-group">
                 <div class="rpt-cb-group-title">View Layout</div>
@@ -522,11 +542,14 @@ function _buildFilterHTML(type) {
                 <div class="rpt-cb-list" data-select-all>${semOpts.map(o => cb('rs-sem-cb', o.value, o.label)).join('')}</div>
             </div>
             <div class="rpt-field-row">
-                <div class="rpt-field"><label>Building (optional)</label><select id="rptRsBuilding"><option value="">All Buildings</option>${bldgOpts.map(o => `<option value="${o.value}">${o.label}</option>`).join('')}</select></div>
+                <div class="rpt-field"><label>Building (optional)</label>
+                    <div class="rpt-cb-list" id="rptRsBldgList" data-multi-dd="All buildings">${RptPick.itemsHtml('rs-bldg-cb',
+                        bldgOpts.map(o => ({ value: o.value, label: o.label })))}</div></div>
                 <div class="rpt-field"><label>Room Type (optional)</label><select id="rptRsRoomType"><option value="">All Types</option>${rtOpts.map(o => `<option value="${o.value}">${o.label}</option>`).join('')}</select></div>
             </div>
             <div class="rpt-field-row">
-                <div class="rpt-field"><label>Room (optional)</label><select id="rptRsRoom"><option value="">All Rooms</option>${roomOpts.map(o => `<option value="${o.value}">${o.label}</option>`).join('')}</select></div>
+                <div class="rpt-field"><label>Room (optional)</label>
+                    <div class="rpt-cb-list" id="rptRsRoomList" data-multi-dd="All rooms">${RptPick.itemsHtml('rs-room-cb', _rptRoomItems(rooms))}</div></div>
             </div>
             <div class="rpt-cb-group">
                 <div class="rpt-cb-group-title">View Layout</div>
@@ -686,6 +709,15 @@ document.addEventListener('click', (e) => {
 });
 
 
+// Room pick-list rows: "LQ101" with its building beside it; data-bldg / data-type let the
+// Room list follow the Building and Room Type filters (RptPick.filterRooms).
+function _rptRoomItems(rooms) {
+    return (rooms || []).map(r => ({
+        value: r.roomid, label: r.roomname, sub: r.buildingname || '',
+        attrs: { bldg: r.buildingid == null ? '' : r.buildingid, type: r.roomtype || '' },
+    }));
+}
+
 // HTML-escape a value placed inside an attribute or the list markup.
 function _rptAttr(t) {
     return String(t == null ? '' : t).replace(/[&<>"']/g, c =>
@@ -708,29 +740,20 @@ function _rsSelectLayout(el) {
 }
 
 
-let _csSectionsAbort = null;
-async function _csRefreshSections() {
-    const sectionSel = document.getElementById('rptCsSection');
-    if (!sectionSel) return;
-    const ayIds  = [...document.querySelectorAll('.cs-ay-cb:checked')].map(c => c.value);
-    const progs  = _rptVals('.cs-prog-cb');
-    const yls    = _rptVals('.cs-yl-cb');
+// Section pick list, scoped to the ticked Academic Year / Program / Year Level. One entry
+// per section name (the server merges the same section across Academic Years).
+function _csRefreshSections() {
     const params = new URLSearchParams();
-    ayIds.forEach(v => params.append('ay_ids', v));
-    progs.forEach(v => params.append('programs', v));
-    yls.forEach(v => params.append('year_levels', v));
+    [...document.querySelectorAll('.cs-ay-cb:checked')].forEach(c => params.append('ay_ids', c.value));
+    _rptVals('.cs-prog-cb').forEach(v => params.append('programs', v));
+    _rptVals('.cs-yl-cb').forEach(v => params.append('year_levels', v));
+    return RptPick.refreshSections(document.getElementById('rptCsSecList'), 'cs-sec-cb', params);
+}
 
-
-    if (_csSectionsAbort) _csSectionsAbort.abort();
-    _csSectionsAbort = new AbortController();
-    const prevVal = sectionSel.value;
-    try {
-        const res = await fetch(`/reports/class_schedule/sections?${params.toString()}`, { signal: _csSectionsAbort.signal });
-        const data = await res.json();
-        sectionSel.innerHTML = '<option value="">All Sections</option>' +
-            (data.sections || []).map(s => `<option value="${s.id}">${s.label}</option>`).join('');
-        if ([...sectionSel.options].some(o => o.value === prevVal)) sectionSel.value = prevVal;
-    } catch (e) { /* aborted or network error -- keep current list */ }
+function _rsFilterRooms() {
+    RptPick.filterRooms(document.getElementById('rptRsRoomList'),
+                        RptPick.checked(document.getElementById('rptRsBldgList'), 'rs-bldg-cb'),
+                        document.getElementById('rptRsRoomType')?.value || '');
 }
 
 
@@ -753,18 +776,33 @@ function _rptVals(selector) {
 }
 
 
+// Leave for the preview, remembering this modal and its filters so "Back to Reports"
+// reopens it as it was (RptState in report_filters.js).
+function _rptGo(url) {
+    RptState.save({ kind: 'filter', type: _currentReportType,
+                    st: RptState.capture(document.getElementById('rptBodyContent')) });
+    window.location.href = url;
+}
+
+// Academic Year + Semester are required: say which is missing and outline it.
+function _rptNeedPeriod(ayCls, semCls) {
+    const missing = [];
+    const grp = cls => document.querySelector('.' + cls)?.closest('.rpt-cb-group');
+    if (!document.querySelector(`.${ayCls}:checked`))  missing.push({ label: 'at least one Academic Year', el: grp(ayCls) });
+    if (!document.querySelector(`.${semCls}:checked`)) missing.push({ label: 'at least one Semester', el: grp(semCls) });
+    if (missing.length) RptNotice(missing, 'Please choose');
+    return missing.length > 0;
+}
+
 function previewReport() {
     if (!_currentReportType) return;
     const type = _currentReportType;
 
 
     if (type === 'class_schedule') {
+        if (_rptNeedPeriod('cs-ay-cb', 'cs-sem-cb')) return;
         const ayIds = [...document.querySelectorAll('.cs-ay-cb:checked')].map(c => c.value);
         const sems  = [...document.querySelectorAll('.cs-sem-cb:checked')].map(c => c.value);
-        if (!ayIds.length || !sems.length) {
-            alert('Please select at least one Academic Year and one Semester.');
-            return;
-        }
         const progs = _rptVals('.cs-prog-cb');
         const yls   = _rptVals('.cs-yl-cb');
         const params = new URLSearchParams();
@@ -772,30 +810,29 @@ function previewReport() {
         sems.forEach(v => params.append('sem_types', v));
         progs.forEach(v => params.append('programs', v));
         yls.forEach(v => params.append('year_levels', v));
-        const section = _gv('rptCsSection'); if (section && section !== 'All') params.set('section', section);
-        const facVal  = _gv('rptCsFaculty'); if (facVal && facVal !== 'All') params.set('faculty', facVal);
-        const roomVal = _gv('rptCsRoom');    if (roomVal && roomVal !== 'All') params.set('room', roomVal);
+        // Section / Faculty / Room: any number (none ticked = all)
+        RptPick.checked(null, 'cs-sec-cb').forEach(v => params.append('section', v));
+        RptPick.checked(null, 'cs-fac-cb').forEach(v => params.append('faculty', v));
+        RptPick.checked(null, 'cs-room-cb').forEach(v => params.append('room', v));
         params.set('layout', _csSelectedLayout);
-        window.location.href = `/reports/preview/class_schedule?${params.toString()}`;
+        _rptGo(`/reports/preview/class_schedule?${params.toString()}`);
         return;
     }
 
 
     if (type === 'room_schedule') {
+        if (_rptNeedPeriod('rs-ay-cb', 'rs-sem-cb')) return;
         const ayIds = [...document.querySelectorAll('.rs-ay-cb:checked')].map(c => c.value);
         const sems  = [...document.querySelectorAll('.rs-sem-cb:checked')].map(c => c.value);
-        if (!ayIds.length || !sems.length) {
-            alert('Please select at least one Academic Year and one Semester.');
-            return;
-        }
         const params = new URLSearchParams();
         ayIds.forEach(v => params.append('ay_ids', v));
         sems.forEach(v => params.append('sem_types', v));
-        const bldgVal = _gv('rptRsBuilding'); if (bldgVal && bldgVal !== 'All') params.set('building', bldgVal);
-        const rtVal   = _gv('rptRsRoomType'); if (rtVal && rtVal !== 'All') params.set('room_type', rtVal);
-        const roomVal = _gv('rptRsRoom');     if (roomVal && roomVal !== 'All') params.set('room', roomVal);
+        // Building / Room: any number (none ticked = all)
+        RptPick.checked(null, 'rs-bldg-cb').forEach(v => params.append('building', v));
+        const rtVal = _gv('rptRsRoomType'); if (rtVal && rtVal !== 'All') params.set('room_type', rtVal);
+        RptPick.checked(null, 'rs-room-cb').forEach(v => params.append('room', v));
         params.set('layout', _rsSelectedLayout);
-        window.location.href = `/reports/preview/room_schedule?${params.toString()}`;
+        _rptGo(`/reports/preview/room_schedule?${params.toString()}`);
         return;
     }
 
@@ -803,12 +840,14 @@ function previewReport() {
     if (type === 'assignments') {
         const ay  = _gv('rptTaAy');
         const sem = _gv('rptTaSem');
-        if (!ay || ay === 'All' || !sem || sem === 'All' || !_rptTaSelectedFacId) {
-            alert('Please select Academic Year, Semester, and Faculty.');
-            return;
-        }
+        const missing = [];
+        const fld = id => document.getElementById(id)?.closest('.rpt-field');
+        if (!ay || ay === 'All')   missing.push({ label: 'an Academic Year', el: fld('rptTaAy') });
+        if (!sem || sem === 'All') missing.push({ label: 'a Semester', el: fld('rptTaSem') });
+        if (!_rptTaSelectedFacId)  missing.push({ label: 'a Faculty', el: fld('rptTaFacTrigger') });
+        if (missing.length) { RptNotice(missing, 'Please choose'); return; }
         const params = new URLSearchParams({ ay, sem, faculty: _rptTaSelectedFacId });
-        window.location.href = `/reports/preview/assignments?${params.toString()}`;
+        _rptGo(`/reports/preview/assignments?${params.toString()}`);
         return;
     }
 
@@ -824,7 +863,7 @@ function previewReport() {
         specs.forEach(v => params.append('specs', v));
         desigs.forEach(v => params.append('desigs', v));
         const basePath = window.location.pathname.includes('/admin') ? '/admin/reports/preview' : '/reports/preview';
-        window.location.href = `${basePath}/faculty?${params.toString()}`;
+        _rptGo(`${basePath}/faculty?${params.toString()}`);
         return;
     }
 
@@ -835,7 +874,7 @@ function previewReport() {
         _rptVals('.pl-prog-cb').forEach(v => params.append('programs', v));
         _rptVals('.pl-brg-cb').forEach(v => params.append('bridging', v));
         _rptVals('.pl-st-cb').forEach(v => params.append('statuses', v));
-        window.location.href = `/reports/preview/programs?${params.toString()}`;
+        _rptGo(`/reports/preview/programs?${params.toString()}`);
         return;
     }
 
@@ -859,7 +898,7 @@ function previewReport() {
 
 
     // GUARANTEES IT OPENS IN THE SAME TAB
-    window.location.href = `${basePath}/${type}?${params.toString()}`;
+    _rptGo(`${basePath}/${type}?${params.toString()}`);
 }
 
 
@@ -871,6 +910,7 @@ const _RPT_CURR_LIST_ROUTE = '/admin/curriculum/export/list';
 let _rptCurrSelPrograms = [];
 let _rptCurrSelIds = new Set();
 let _rptCurrSelLoaded = false;
+let _rptCurrSelPendingIds = null;     // ticks to put back after the list loads (Back to Reports)
 
 
 function openRptCurrSelModal() {
@@ -894,6 +934,7 @@ async function _loadRptCurrSelList() {
         _rptCurrSelPrograms = await res.json();
         _rptCurrSelLoaded = true;
         _rptCurrSelPrograms.forEach(p => p.curricula.forEach(c => _rptCurrSelIds.add(c.curriculum_id)));
+        if (_rptCurrSelPendingIds) { _rptCurrSelIds = _rptCurrSelPendingIds; _rptCurrSelPendingIds = null; }
         _renderRptCurrSelList();
         _updateRptCurrSelFooter();
     } catch (e) {
@@ -1014,16 +1055,27 @@ function _updateRptCurrSelCount() {
 }
 function _updateRptCurrSelFooter() {
     const n = _rptCurrSelIds.size;
+    if (n > 0 && window.RptNotice) RptNotice.clear(document.getElementById('rptCurrSelList'));
     const info = document.getElementById('rptCurrSelFooterInfo');
     if (info) info.textContent = n > 0 ? `${n} curriculum${n === 1 ? '' : 'a'} selected` : '';
     const btn = document.getElementById('rptCurrSelContinueBtn');
     if (btn) btn.disabled = n === 0;
 }
 function _rptCurrSelContinue() {
-    if (_rptCurrSelIds.size === 0) { alert('Please select at least one curriculum.'); return; }
+    if (_rptCurrSelIds.size === 0) {
+        RptNotice([{ label: 'at least one curriculum', el: document.getElementById('rptCurrSelList') }], 'Please tick');
+        return;
+    }
     const params = new URLSearchParams();
     _rptCurrSelIds.forEach(id => params.append('curriculum_ids', id));
+    RptState.save({ kind: 'curr', ids: [..._rptCurrSelIds] });
     window.location.href = `/reports/preview/curriculum?${params.toString()}`;
+}
+// Clear All: empty the search and untick every curriculum.
+function _rptCurrSelClearAll() {
+    const q = document.getElementById('rptCurrSelSearch'); if (q) q.value = '';
+    _rptCurrSelIds.clear();
+    _renderRptCurrSelList(); _updateRptCurrSelFooter();
 }
 
 
@@ -1035,6 +1087,7 @@ const _RPT_ROOM_LIST_ROUTE = '/admin/rooms/export/list';
 let _rptRoomSelBuildings = [];
 let _rptRoomSelIds = new Set();
 let _rptRoomSelLoaded = false;
+let _rptRoomSelPendingIds = null;     // ticks to put back after the list loads (Back to Reports)
 
 
 function openRptRoomSelModal() {
@@ -1056,6 +1109,7 @@ async function _loadRptRoomSelList() {
         _rptRoomSelBuildings = await res.json();
         _rptRoomSelLoaded = true;
         _rptRoomSelBuildings.forEach(b => _rptRoomSelIds.add(b.buildingid));
+        if (_rptRoomSelPendingIds) { _rptRoomSelIds = _rptRoomSelPendingIds; _rptRoomSelPendingIds = null; }
         _renderRptRoomSelList();
         _updateRptRoomSelFooter();
     } catch (e) {
@@ -1109,16 +1163,27 @@ function _updateRptRoomSelCount() {
 }
 function _updateRptRoomSelFooter() {
     const n = _rptRoomSelIds.size;
+    if (n > 0 && window.RptNotice) RptNotice.clear(document.getElementById('rptRoomSelList'));
     const info = document.getElementById('rptRoomSelFooterInfo');
     if (info) info.textContent = n > 0 ? `${n} building${n === 1 ? '' : 's'} selected` : '';
     const btn = document.getElementById('rptRoomSelContinueBtn');
     if (btn) btn.disabled = n === 0;
 }
 function _rptRoomSelContinue() {
-    if (_rptRoomSelIds.size === 0) { alert('Please select at least one building.'); return; }
+    if (_rptRoomSelIds.size === 0) {
+        RptNotice([{ label: 'at least one building', el: document.getElementById('rptRoomSelList') }], 'Please tick');
+        return;
+    }
     const params = new URLSearchParams();
     _rptRoomSelIds.forEach(id => params.append('building_ids', id));
+    RptState.save({ kind: 'room', ids: [..._rptRoomSelIds] });
     window.location.href = `/reports/preview/rooms?${params.toString()}`;
+}
+// Clear All: empty the search and untick every building.
+function _rptRoomSelClearAll() {
+    const q = document.getElementById('rptRoomSelSearch'); if (q) q.value = '';
+    _rptRoomSelIds.clear();
+    _renderRptRoomSelList(); _updateRptRoomSelFooter();
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -1131,6 +1196,13 @@ let _facSubCountTmr = null;
 let _facSubLastFacultyCount = 0;
 
 function openFacSubExportModal() {
+    _facSubClearAll();
+    document.getElementById('facSubExportModal').style.display = 'flex';
+}
+
+// Clear All (and the state the modal opens in): Academic Year / Semester / Faculty Type
+// empty, the Faculty list back to everyone.
+function _facSubClearAll() {
     _facSubLastFacultyCount = 0;
     document.querySelectorAll('#facSubExportModal .fse-ay-cb, #facSubExportModal .fse-sem-cb, #facSubExportModal .fse-type-cb').forEach(cb => cb.checked = false);
     document.querySelectorAll('#facSubExportModal .emp-cb-item').forEach(el => el.classList.remove('selected'));
@@ -1146,7 +1218,6 @@ function openFacSubExportModal() {
     }
     // Long lists (Academic Year, Faculty) are dropdowns; refresh their labels after the reset.
     if (window.MultiDD) { MultiDD.initAll(document.getElementById('facSubExportModal')); MultiDD.refreshAll(); }
-    document.getElementById('facSubExportModal').style.display = 'flex';
 }
 
 /* ── "Faculty" pick list (a searchable dropdown — multi_dropdown.js): only faculty of the
@@ -1275,9 +1346,38 @@ function previewFacSubReport() {
     f.sem_types.forEach(v => params.append('sem_types', v));
     f.faculty_types.forEach(v => params.append('faculty_types', v));
     f.employee_numbers.forEach(v => params.append('employee_numbers', v));
+    RptState.save({ kind: 'facsub', st: RptState.capture(document.getElementById('facSubExportModal')) });
     window.location.href = `/reports/preview/faculty_subject?${params.toString()}`;
 }
+
+// Back from a preview ("Back to Reports" or the browser's Back): reopen the report that was
+// previewed, with the filters it was previewed with.
+function _rptReopen(e) {
+    if (e.kind === 'filter' && REPORT_META[e.type]) {
+        openReportModal(e.type);
+        const body = document.getElementById('rptBodyContent');
+        RptState.apply(body, e.st);
+        if (e.type === 'class_schedule') _csRefreshSections();
+        if (e.type === 'room_schedule')  _rsFilterRooms();
+    } else if (e.kind === 'curr') {
+        _rptCurrSelPendingIds = new Set(e.ids || []);
+        openRptCurrSelModal();
+    } else if (e.kind === 'room') {
+        _rptRoomSelPendingIds = new Set(e.ids || []);
+        openRptRoomSelModal();
+    } else if (e.kind === 'facsub') {
+        openFacSubExportModal();
+        RptState.apply(document.getElementById('facSubExportModal'), e.st);
+        _facSubFilterFaculty();
+        _fetchFacSubCount();
+    }
+}
+document.addEventListener('DOMContentLoaded', () => {
+    const e = window.RptState && RptState.pending();
+    if (e) _rptReopen(e);
+});
 </script>
 <script src="{{ url_for('static', filename='js/multi_dropdown.js') }}"></script>
 <script src="{{ url_for('static', filename='js/select_all.js') }}"></script>
+<script src="{{ url_for('static', filename='js/report_filters.js') }}"></script>
 {% endblock %}

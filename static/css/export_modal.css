@@ -50,7 +50,7 @@
 
 .emp-export-summary {
     margin: 16px 24px;
-    background: linear-gradient(135deg, #800000, #9e0000);
+    background: linear-gradient(135deg, #800000, #800000);
     border-radius: 12px; padding: 14px 18px;
     display: flex; align-items: center; gap: 14px; color: white;
 }
@@ -82,7 +82,7 @@
     padding: 3px 12px; cursor: pointer; transition: .2s;
 }
 .emp-export-select-all:hover, .emp-export-select-all.all-selected {
-    background: #800000; color: white;
+    background: #600000; color: white;
 }
 
 .emp-export-format-grid {
@@ -190,7 +190,7 @@
     font-size: 0.85rem; cursor: pointer; transition: .2s;
     display: flex; align-items: center; gap: 7px;
 }
-.emp-export-confirm:hover { background: #a00000; }
+.emp-export-confirm:hover { background: #600000; }
 .emp-export-confirm:disabled { background: #ccc; cursor: not-allowed; }
 
 /* Export loading overlay */

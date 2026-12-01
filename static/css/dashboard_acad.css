@@ -1,6 +1,6 @@
 
 body, * {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
 }
 
 .dashboard-wrapper {
@@ -114,7 +114,7 @@ body, * {
     border: 1px solid #e0e0e0;
 }
 .btn-action.outline:hover {
-    border-color: #800000;
+    border-color: #600000;
     background-color: #fdfafb;
     transform: translateY(-2px);
 }
@@ -276,7 +276,7 @@ body, * {
     padding-bottom: 1px;
     letter-spacing: 0.5px;
 }
-.view-link:hover { color: #800000; border-color: #800000; }
+.view-link:hover { color: #600000; border-color: #600000; }
 
 /* Custom Request List */
 .table-container {
@@ -498,7 +498,7 @@ body, * {
 
 /* Analytics Modal — Year Level Filter Bar */
 .analytics-filter-bar {
-    background: linear-gradient(135deg, #8a0000, #5a0000);
+    background: linear-gradient(135deg, #800000, #800000);
     padding: 14px 20px;
     border-radius: 8px;
     display: flex;
@@ -535,7 +535,7 @@ body, * {
     transform: translateY(-1px);
 }
 .analytics-select:focus {
-    outline: 2px solid #ffd54f;
+    outline: 2px solid #daa520;
     outline-offset: 1px;
 }
 

@@ -56,6 +56,7 @@
             <option value="">All Year Levels</option>
             {% for yl in _yls %}<option value="{{ yl }}">Year {{ yl }}</option>{% endfor %}
         </select>
+        <button type="button" class="fc-btn" data-filter-clear=".sl-bar" title="Clear search and all filters"><i class="fas fa-rotate-left"></i> Clear All</button>
         <span class="sl-count"><strong id="slShown">{{ schedules|length }}</strong> of {{ schedules|length }} schedules</span>
     </div>
 

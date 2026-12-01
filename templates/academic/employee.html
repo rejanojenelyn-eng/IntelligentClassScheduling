@@ -109,12 +109,15 @@
                         </div>
                     </div>
                 </div>
-                <select id="specFilter" onchange="filterTable()" style="display:none;">
+                <select id="specFilter" onchange="filterTable()" style="display:none;" data-clear-label="#specSearchTriggerText">
                     <option value="">SELECT</option>
                     {% for spec in specializations %}
                     <option value="{{ spec.specializationname }}">{{ spec.specializationname }}</option>
                     {% endfor %}
                 </select>
+            </div>
+            <div class="fc-btn-wrap">
+                <button type="button" class="fc-btn" data-filter-clear=".filter-container .filter-inputs-row" title="Clear search and all filters"><i class="fas fa-rotate-left"></i> Clear All</button>
             </div>
         </div>
 

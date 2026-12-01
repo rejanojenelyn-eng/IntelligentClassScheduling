@@ -62,15 +62,16 @@
                 <i class="fas fa-layer-group"></i>
                 <span class="cm-select-body">
                     <span class="cm-select-label">Year Level</span>
-                    <select id="filterAssignYl" onchange="filterAssignments()">
-                        <option value="">All Year Levels</option>
-                        {% for yl in cohorts|map(attribute='year_level')|reject('none')|unique|sort %}
-                        <option value="{{ yl }}">Year {{ yl }}</option>
-                        {% endfor %}
-                    </select>
-                </span>
-                <i class="fas fa-chevron-down cm-caret"></i>
+                    <select id="filterAssignYl" onchange="filterAssignments()">
+                        <option value="">All Year Levels</option>
+                        {% for yl in cohorts|map(attribute='year_level')|reject('none')|unique|sort %}
+                        <option value="{{ yl }}">Year {{ yl }}</option>
+                        {% endfor %}
+                    </select>
+                </span>
+                <i class="fas fa-chevron-down cm-caret"></i>
             </label>
+            <div class="fc-btn-wrap" style="align-self:center;"><button type="button" class="fc-btn" data-filter-clear="#currPanelAssignments .cm-toolbar, #filterAssignAy" title="Clear search and all filters"><i class="fas fa-rotate-left"></i> Clear All</button></div>
             <span class="cm-divider" aria-hidden="true"></span>
             <label class="cm-select cm-select-sort">
                 <i class="fas fa-arrow-up-arrow-down"></i>

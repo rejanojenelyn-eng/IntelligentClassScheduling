@@ -39,7 +39,7 @@
         gap: 16px;
         background: #fff;
         border: 1px solid #ead5d5;
-        border-left: 5px solid #630100;
+        border-left: 5px solid #800000;
         border-radius: 8px;
         padding: 18px 24px;
         margin-bottom: 12px;
@@ -48,7 +48,7 @@
     }
 
     .draft-card:hover {
-        box-shadow: 0 6px 20px rgba(99,1,0,0.1);
+        box-shadow: 0 6px 20px rgba(96,0,0,0.1);
         transform: translateY(-1px);
     }
 
@@ -61,7 +61,7 @@
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
-        color: #630100;
+        color: #800000;
         font-size: 1.15rem;
     }
 
@@ -173,25 +173,25 @@
 
     /* "Edit to Manual Editor" — maroon, matching Manual Editor header */
     .btn-dc-edit-editor {
-        background: #630100;
+        background: #800000;
         color: #fff;
     }
     .btn-dc-edit-editor:hover {
-        background: #8b0000;
+        background: #600000;
         color: #fff;
         text-decoration: none;
-        box-shadow: 0 3px 10px rgba(99,1,0,0.25);
+        box-shadow: 0 3px 10px rgba(96,0,0,0.25);
     }
 
     .btn-dc-view {
-        background: #630100;
+        background: #800000;
         color: #fff;
     }
     .btn-dc-view:hover {
-        background: #8b0000;
+        background: #600000;
         color: #fff;
         text-decoration: none;
-        box-shadow: 0 3px 10px rgba(99,1,0,0.25);
+        box-shadow: 0 3px 10px rgba(96,0,0,0.25);
     }
 
     .btn-dc-delete {
@@ -203,7 +203,7 @@
     .btn-dc-delete:hover {
         background: #fff5f5;
         border-color: #c0392b;
-        color: #a00;
+        color: #600000;
         box-shadow: 0 3px 10px rgba(192,57,43,0.15);
     }
 
@@ -250,7 +250,7 @@
         justify-content: center;
         gap: 10px;
         padding: 70px 20px;
-        color: #630100;
+        color: #800000;
         font-size: 0.85rem;
         font-weight: 700;
         letter-spacing: 0.5px;
@@ -352,7 +352,7 @@
         cursor: pointer;
         transition: background 0.15s;
     }
-    .btn-modal-confirm-delete:hover { background: #a00; }
+    .btn-modal-confirm-delete:hover { background: #600000; }
     .btn-modal-confirm-delete:disabled { opacity: 0.6; cursor: not-allowed; }
 
     /* ── Scheduler mode toggle (mirrors Manual Editor header) ── */
@@ -372,14 +372,14 @@
         letter-spacing: 1.1px;
         text-transform: uppercase;
         cursor: pointer;
-        color: #630100;
+        color: #800000;
         background: transparent;
         transition: background 0.15s, color 0.15s, box-shadow 0.15s;
     }
     .drafts-mode-btn.active {
-        background: #630100;
+        background: #800000;
         color: #fff;
-        box-shadow: 0 2px 8px rgba(99,1,0,0.25);
+        box-shadow: 0 2px 8px rgba(128,0,0,0.25);
     }
     .drafts-mode-btn:not(.active):hover { background: #ead5d5; }
 
@@ -387,7 +387,7 @@
 
     /* ── Edit to Manual Editor button ── */
     .btn-dc-edit-editor {
-        background: #630100;
+        background: #800000;
         color: #fff;
         display: inline-flex;
         align-items: center;
@@ -405,17 +405,17 @@
         white-space: nowrap;
     }
     .btn-dc-edit-editor:hover {
-        background: #8b0000;
+        background: #600000;
         color: #fff;
         text-decoration: none;
-        box-shadow: 0 3px 10px rgba(99,1,0,0.25);
+        box-shadow: 0 3px 10px rgba(96,0,0,0.25);
     }
 
     /* ══════════ Draft List — 2026-10 redesign ══════════ */
     .drafts-header-row { align-items: center; margin-bottom: 16px; }
     .drafts-head-left { display: flex; align-items: center; gap: 14px; }
     .drafts-head-icon {
-        width: 54px; height: 54px; border-radius: 14px; background: #fbe6e6; color: #8b1a1a;
+        width: 54px; height: 54px; border-radius: 14px; background: #fbe6e6; color: #800000;
         display: flex; align-items: center; justify-content: center; font-size: 1.35rem; flex-shrink: 0;
     }
     .drafts-title { margin: 0; font-size: 1.7rem; }
@@ -432,14 +432,14 @@
         border: 1px solid #dfe1e6; border-radius: 8px; background: #fff;
     }
     .drf-search i { color: #6b7280; }
-    .drf-search input { flex: 1; border: 0; outline: 0; font: 400 .88rem 'Inter', sans-serif; min-width: 0; background: transparent; }
-    .drf-search:focus-within { border-color: #8b1a1a; }
+    .drf-search input { flex: 1; border: 0; outline: 0; font: 400 .88rem 'Montserrat', sans-serif; min-width: 0; background: transparent; }
+    .drf-search:focus-within { border-color: #800000; }
     .drf-field { display: flex; flex-direction: column; gap: 4px; font-size: .74rem; color: #444; font-weight: 600; }
     .drf-field select {
         height: 42px; min-width: 170px; padding: 0 12px; border: 1px solid #dfe1e6; border-radius: 8px;
-        background: #fff; font: 500 .85rem 'Inter', sans-serif; color: #222; cursor: pointer;
+        background: #fff; font: 500 .85rem 'Montserrat', sans-serif; color: #222; cursor: pointer;
     }
-    .drf-field select:focus { outline: none; border-color: #8b1a1a; }
+    .drf-field select:focus { outline: none; border-color: #800000; }
 
     .draft-card { align-items: center; gap: 18px; padding: 16px 18px; border-left-width: 4px; }
     .draft-card-icon { width: 54px; height: 54px; border-radius: 50%; }
@@ -454,8 +454,8 @@
     .draft-card-updated small { display: block; font-size: .72rem; color: #888; }
     .draft-card-updated b { display: block; font-size: .9rem; font-weight: 600; color: #333; }
     .draft-card-actions { align-items: center; gap: 10px; }
-    .btn-dc-edit-editor { background: #fff; color: #8b1a1a; border: 1.5px solid #8b1a1a; }
-    .btn-dc-edit-editor:hover { background: #fdf2f2; color: #8b1a1a; }
+    .btn-dc-edit-editor { background: #fff; color: #800000; border: 1.5px solid #800000; }
+    .btn-dc-edit-editor:hover { background: #fdf2f2; color: #600000; }
     .drafts-noresult { padding: 28px; text-align: center; color: #888; background: #fff; border: 1px dashed #e3e3e3; border-radius: 12px; }
 
     @media (max-width: 1100px) {
@@ -501,6 +501,7 @@
                 <option value="name-asc">Name (A - Z)</option>
                 <option value="name-desc">Name (Z - A)</option>
             </select></label>
+        <div class="fc-btn-wrap"><button type="button" class="fc-btn" data-filter-clear=".drafts-filters" title="Clear search and all filters"><i class="fas fa-rotate-left"></i> Clear All</button></div>
     </div>
 
     <div id="draftsList">

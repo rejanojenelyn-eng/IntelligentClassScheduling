@@ -73,7 +73,7 @@
     .vh-filter-group select:focus,
     .vh-filter-group input:focus {
         outline: none;
-        border-color: #630100;
+        border-color: #800000;
     }
 
     /* ---- program accordion ---- */
@@ -118,7 +118,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        color: #630100;
+        color: #800000;
         font-size: 0.9rem;
         flex-shrink: 0;
     }
@@ -126,7 +126,7 @@
     .vh-program-name {
         font-size: 0.9rem;
         font-weight: 900;
-        color: #630100;
+        color: #800000;
         letter-spacing: 1.2px;
         text-transform: uppercase;
     }
@@ -139,7 +139,7 @@
 
     .vh-chevron {
         font-size: 0.8rem;
-        color: #630100;
+        color: #800000;
         transition: transform 0.25s;
     }
 
@@ -292,7 +292,7 @@
         letter-spacing: 0.5px;
         text-transform: uppercase;
         background: #fff;
-        color: #630100;
+        color: #800000;
         border: 1.5px solid #e8b4b4;
         cursor: pointer;
         transition: background 0.15s, border-color 0.15s;
@@ -300,7 +300,7 @@
 
     .btn-vh-restore:hover {
         background: #fff0f0;
-        border-color: #630100;
+        border-color: #600000;
     }
 
     /* ---- view (overlay) button ---- */
@@ -334,7 +334,7 @@
         justify-content: center;
         gap: 10px;
         padding: 70px 20px;
-        color: #630100;
+        color: #800000;
         font-size: 0.85rem;
         font-weight: 700;
         letter-spacing: 0.5px;
@@ -410,7 +410,7 @@
 
     .vh-modal-header {
         padding: 14px 20px;
-        background: #630100;
+        background: #800000;
         color: #fff;
         display: flex;
         align-items: center;
@@ -443,7 +443,7 @@
         gap: 12px;
     }
     .vh-restore-option.selected {
-        border-color: #630100;
+        border-color: #800000;
         background: #fdf2f2;
     }
     .vh-radio {
@@ -457,7 +457,7 @@
         transition: border-color 0.15s, background 0.15s;
     }
     .vh-restore-option.selected .vh-radio {
-        background: #630100; border-color: #630100;
+        background: #800000; border-color: #800000;
     }
     .vh-radio-dot {
         width: 6px; height: 6px;
@@ -469,9 +469,9 @@
     .vh-opt-title {
         font-size: 0.8rem; font-weight: 900; color: #333; margin-bottom: 3px;
     }
-    .vh-restore-option.selected .vh-opt-title { color: #630100; }
+    .vh-restore-option.selected .vh-opt-title { color: #800000; }
     .vh-opt-badge {
-        background: #630100; color: #fff;
+        background: #800000; color: #fff;
         padding: 1px 7px; border-radius: 10px;
         font-size: 0.6rem; letter-spacing: 0.5px;
         margin-left: 6px; vertical-align: middle;
@@ -505,7 +505,7 @@
         padding: 9px 22px;
         border-radius: 6px;
         border: none;
-        background: #630100;
+        background: #800000;
         color: #fff;
         font-weight: 800;
         font-size: 0.75rem;
@@ -517,7 +517,7 @@
         align-items: center;
         gap: 6px;
     }
-    .btn-vh-modal-restore:hover { background: #7a0100; }
+    .btn-vh-modal-restore:hover { background: #600000; }
     .btn-vh-modal-restore:disabled { opacity: 0.6; cursor: not-allowed; }
 
     /* ---- restore warning block ---- */
@@ -603,6 +603,7 @@
             <label>Search Program</label>
             <input type="text" id="vhFilterProg" placeholder="e.g. BSIT" oninput="vhRenderFiltered()">
         </div>
+        <div class="fc-btn-wrap"><button type="button" class="fc-btn" data-filter-clear="#vhFilterBar" title="Clear search and all filters"><i class="fas fa-rotate-left"></i> Clear All</button></div>
     </div>
 
     <!-- Main Content -->

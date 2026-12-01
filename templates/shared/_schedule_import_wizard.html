@@ -11,8 +11,8 @@
     /* Reused generic format-picker button styles (normally in curriculum.css,
        which not every host page links -- kept self-contained here instead). */
     .import-type-btn { display:flex; align-items:center; gap:16px; background:#fafafa; border:2px solid #ddd; border-radius:8px; padding:16px 20px; cursor:pointer; text-align:left; transition:border-color 0.2s, background 0.2s; width:100%; }
-    .import-type-btn:hover { border-color:#630100; background:#fff8f8; }
-    .import-type-icon { font-size:2rem; color:#630100; flex-shrink:0; }
+    .import-type-btn:hover { border-color:#600000; background:#fff8f8; }
+    .import-type-icon { font-size:2rem; color:#800000; flex-shrink:0; }
     .import-type-title { font-weight:800; font-size:0.95rem; color:#333; margin-bottom:3px; }
     .import-type-desc { font-size:0.78rem; color:#777; line-height:1.4; }
 
@@ -23,17 +23,17 @@
     .si-dialog  { background:#fff; border-radius:12px; width:min(1100px,98vw); max-height:94vh; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 12px 50px rgba(0,0,0,.4); animation:si-pop .22s cubic-bezier(.34,1.56,.64,1); position:relative; }
     .si-dialog.si-dialog--narrow { width:min(550px,98vw); }
     @keyframes si-pop { from{transform:scale(.93);opacity:0} to{transform:scale(1);opacity:1} }
-    .si-hdr { background:linear-gradient(135deg,#630100,#4b0a0a); color:#fff; padding:16px 24px; display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
+    .si-hdr { background:linear-gradient(135deg,#800000,#800000); color:#fff; padding:16px 24px; display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
     .si-hdr-title { font-size:1rem; font-weight:700; display:flex; align-items:center; gap:10px; }
     .si-hdr-close { background:none; border:none; color:rgba(255,255,255,.75); font-size:1.1rem; cursor:pointer; padding:5px 9px; border-radius:5px; transition:color .15s,background .15s; }
     .si-hdr-close:hover { color:#fff; background:rgba(255,255,255,.15); }
     .si-body { padding:24px; overflow-y:auto; flex:1; min-height:0; }
-    .si-sec-lbl { font-size:.73rem; font-weight:800; text-transform:uppercase; color:#630100; letter-spacing:.5px; border-left:3px solid #630100; padding-left:8px; margin-bottom:14px; }
+    .si-sec-lbl { font-size:.73rem; font-weight:800; text-transform:uppercase; color:#800000; letter-spacing:.5px; border-left:3px solid #800000; padding-left:8px; margin-bottom:14px; }
     /* Format cards */
     .si-fmt-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:8px; }
     .si-fmt-card { border:2px solid #e0e0e0; border-radius:10px; padding:22px 12px; text-align:center; cursor:pointer; background:#fafafa; transition:border-color .18s,background .18s,transform .15s,box-shadow .18s; }
-    .si-fmt-card:hover { border-color:#630100; background:#fff8f8; transform:translateY(-3px); box-shadow:0 4px 14px rgba(99,1,0,.12); }
-    .si-fmt-card.selected { border-color:#630100; background:#fff0f0; box-shadow:0 0 0 3px rgba(99,1,0,.12); }
+    .si-fmt-card:hover { border-color:#600000; background:#fff8f8; transform:translateY(-3px); box-shadow:0 4px 14px rgba(96,0,0,.12); }
+    .si-fmt-card.selected { border-color:#800000; background:#fff0f0; box-shadow:0 0 0 3px rgba(128,0,0,.12); }
     .si-fmt-icon { font-size:2.4rem; margin-bottom:10px; display:block; }
     .si-fmt-name { font-size:.88rem; font-weight:800; color:#333; }
     .si-fmt-desc { font-size:.7rem; color:#999; margin-top:4px; }
@@ -44,13 +44,13 @@
     .si-field { flex:1; min-width:150px; display:flex; flex-direction:column; gap:5px; }
     .si-field label { font-size:.73rem; font-weight:700; color:#555; text-transform:uppercase; }
     .si-field select { padding:9px 11px; border:1px solid #ddd; border-radius:7px; font-size:.86rem; background:#fafafa; }
-    .si-field select:focus { outline:none; border-color:#630100; box-shadow:0 0 0 2px rgba(99,1,0,.1); }
+    .si-field select:focus { outline:none; border-color:#800000; box-shadow:0 0 0 2px rgba(128,0,0,.1); }
     /* Drop zone */
     .si-drop-zone { border:2px dashed #d0b8b8; border-radius:10px; padding:32px 24px; text-align:center; background:#fdf8f8; cursor:pointer; transition:border-color .18s,background .18s; margin-bottom:14px; position:relative; }
-    .si-drop-zone:hover,.si-drop-zone.drag-over { border-color:#630100; background:#fff0f0; }
+    .si-drop-zone:hover,.si-drop-zone.drag-over { border-color:#600000; background:#fff0f0; }
     .si-drop-zone input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
     .si-drop-icon { font-size:2.6rem; color:#c8a8a8; margin-bottom:10px; display:block; }
-    .si-drop-title { font-size:.95rem; font-weight:700; color:#5c0000; margin-bottom:4px; }
+    .si-drop-title { font-size:.95rem; font-weight:700; color:#800000; margin-bottom:4px; }
     .si-drop-sub { font-size:.77rem; color:#aaa; }
     .si-file-sel { display:none; align-items:center; gap:10px; background:#e8f5e9; border-radius:8px; padding:12px 16px; margin-bottom:14px; }
     .si-file-name { font-weight:700; color:#2e7d32; flex:1; word-break:break-all; font-size:.84rem; }
@@ -60,8 +60,8 @@
     /* Footer */
     .si-footer { padding:15px 24px; border-top:1px solid #eee; background:#fafafa; display:flex; justify-content:space-between; align-items:center; flex-shrink:0; }
     .si-btn-back    { background:none; border:1.5px solid #ccc; color:#666; padding:9px 22px; border-radius:8px; font-weight:600; cursor:pointer; font-size:.85rem; transition:border-color .15s,color .15s; }
-    .si-btn-back:hover { border-color:#630100; color:#630100; }
-    .si-btn-next    { background:linear-gradient(135deg,#630100,#4b0a0a); color:#fff; border:none; padding:10px 24px; border-radius:8px; font-weight:700; font-size:.86rem; cursor:pointer; display:flex; align-items:center; gap:8px; transition:opacity .15s; }
+    .si-btn-back:hover { border-color:#600000; color:#600000; }
+    .si-btn-next    { background:linear-gradient(135deg,#800000,#800000); color:#fff; border:none; padding:10px 24px; border-radius:8px; font-weight:700; font-size:.86rem; cursor:pointer; display:flex; align-items:center; gap:8px; transition:opacity .15s; }
     .si-btn-next:hover { opacity:.88; } .si-btn-next:disabled { opacity:.4; cursor:not-allowed; }
     .si-btn-confirm { background:linear-gradient(135deg,#1b5e20,#2e7d32); color:#fff; border:none; padding:10px 24px; border-radius:8px; font-weight:700; font-size:.86rem; cursor:pointer; display:flex; align-items:center; gap:8px; transition:opacity .15s; }
     .si-btn-confirm:hover { opacity:.88; } .si-btn-confirm:disabled { opacity:.4; cursor:not-allowed; }
@@ -96,20 +96,20 @@
     .si-fg { display:flex; flex-direction:column; gap:3px; }
     .si-fg label { font-size:.65rem; font-weight:700; text-transform:uppercase; color:#888; letter-spacing:.3px; }
     .si-fg select { padding:7px 10px; border:1.5px solid #ddd; border-radius:6px; font-size:.82rem; background:#fafafa; color:#333; cursor:pointer; min-width:130px; }
-    .si-fg select:focus { outline:none; border-color:#630100; }
+    .si-fg select:focus { outline:none; border-color:#800000; }
     .si-search-box { display:flex; align-items:center; gap:7px; border:1.5px solid #ddd; border-radius:6px; padding:7px 11px; background:#fafafa; flex:1; min-width:180px; }
     .si-search-box i { color:#bbb; font-size:.8rem; }
     .si-search-box input { border:none; background:none; outline:none; font-size:.82rem; color:#333; width:100%; }
     .si-filt-btn { background:none; border:1.5px solid #ddd; color:#666; padding:7px 13px; border-radius:6px; font-size:.76rem; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:5px; transition:border-color .15s,color .15s; white-space:nowrap; }
-    .si-filt-btn:hover { border-color:#630100; color:#630100; }
+    .si-filt-btn:hover { border-color:#600000; color:#600000; }
     /* Legend strip */
     .si-legend { display:flex; gap:16px; margin-top:8px; font-size:.73rem; color:#666; flex-wrap:wrap; align-items:center; padding-top:6px; border-top:1px solid #f5f0f0; }
     .si-legend-item { display:flex; align-items:center; gap:6px; }
     /* Program section */
-    .si-prog-section { margin-bottom:14px; border-radius:10px; overflow:hidden; box-shadow:0 2px 10px rgba(99,1,0,.1); border:1px solid #e0d0d0; }
+    .si-prog-section { margin-bottom:14px; border-radius:10px; overflow:hidden; box-shadow:0 2px 10px rgba(128,0,0,.1); border:1px solid #e0d0d0; }
     /* Program banner */
-    .si-prog-banner { background:linear-gradient(135deg,#630100 0%,#4b0a0a 100%); color:#fff; padding:14px 18px; display:flex; align-items:flex-start; gap:12px; cursor:pointer; transition:background .15s; }
-    .si-prog-banner:hover { background:linear-gradient(135deg,#780100,#5a0a0a); }
+    .si-prog-banner { background:linear-gradient(135deg,#800000 0%,#800000 100%); color:#fff; padding:14px 18px; display:flex; align-items:flex-start; gap:12px; cursor:pointer; transition:background .15s; }
+    .si-prog-banner:hover { background:linear-gradient(135deg,#600000,#600000); }
     .si-prog-chev { font-size:.82rem; margin-top:4px; flex-shrink:0; transition:transform .22s; }
     .si-prog-section.prog-collapsed .si-prog-chev { transform:rotate(-90deg); }
     .si-prog-banner-main { flex:1; min-width:0; }
@@ -127,9 +127,9 @@
     .si-yl-section:first-child { border-top:none; }
     .si-yl-banner { background:#fdf4f4; padding:9px 18px 9px 22px; display:flex; align-items:center; gap:10px; cursor:pointer; border-bottom:1px solid #f0e8e8; user-select:none; transition:background .12s; }
     .si-yl-banner:hover { background:#f7eeee; }
-    .si-yl-chev  { color:#630100; font-size:.76rem; transition:transform .22s; flex-shrink:0; }
+    .si-yl-chev  { color:#800000; font-size:.76rem; transition:transform .22s; flex-shrink:0; }
     .si-yl-section.yl-collapsed .si-yl-chev  { transform:rotate(-90deg); }
-    .si-yl-title { font-weight:900; font-size:.84rem; color:#630100; text-transform:uppercase; letter-spacing:.55px; flex:1; }
+    .si-yl-title { font-weight:900; font-size:.84rem; color:#800000; text-transform:uppercase; letter-spacing:.55px; flex:1; }
     .si-yl-counts { display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
     .si-cnt-rdy { background:#e8f5e9; color:#2e7d32; padding:2px 9px; border-radius:10px; font-size:.69rem; font-weight:700; }
     .si-cnt-wrn { background:#fff8e1; color:#e65100; padding:2px 9px; border-radius:10px; font-size:.69rem; font-weight:700; }
@@ -153,7 +153,7 @@
     /* ── TOTAL row — Import Preview ── */
     .si-sched-tbl tr.si-total-row td {
         background:#2c0000; color:#fff;
-        border-top:2px solid #7a0000;
+        border-top:2px solid #800000;
         font-weight:700; font-size:.74rem;
         padding:6px 7px;
     }
@@ -174,7 +174,7 @@
     .si-rs.st-warning { background:#fff8e1; color:#e65100; }
     .si-rs.st-blocked { background:#ffebee; color:#c62828; }
     /* Subject code cell */
-    .si-sc { font-weight:800; color:#630100; font-size:.84rem; display:block; }
+    .si-sc { font-weight:800; color:#800000; font-size:.84rem; display:block; }
     /* Multi-section merge badge — shown when the same subject appeared in N sections */
     .si-sec-cnt { font-size:.6rem; background:#e8f5e9; color:#2e7d32; border:1px solid #a5d6a7; padding:1px 5px; border-radius:8px; margin-left:3px; font-weight:700; white-space:nowrap; vertical-align:middle; }
     /* Conflict badge — data differed across sections */
@@ -186,24 +186,24 @@
     /* ── Screen 2.5: Configure ── */
     .si-cfg-summary { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
     .si-cfg-pill { display:inline-flex; align-items:center; padding:4px 12px; border-radius:20px; font-size:.74rem; font-weight:700; }
-    .si-cfg-pill-fmt  { background:#4b0a0a; color:#fff; }
+    .si-cfg-pill-fmt  { background:#800000; color:#fff; }
     .si-cfg-pill-rows { background:#eef4ff; color:#1a3a7a; border:1px solid #c5d8f5; }
     .si-cfg-pill-progs{ background:#f0fdf4; color:#145a30; border:1px solid #a9dfba; }
     .si-cfg-hint { font-size:.72rem; font-weight:400; color:#777; text-transform:none; letter-spacing:0; border:none; padding:0; margin-left:8px; }
-    .si-cfg-noprog-box { background:#fff8ec; border:1px solid #f0c060; border-radius:8px; padding:12px 16px; font-size:.8rem; color:#6b4a00; display:flex; align-items:center; flex-wrap:wrap; }
+    .si-cfg-noprog-box { background:#fff8ec; border:1px solid #daa520; border-radius:8px; padding:12px 16px; font-size:.8rem; color:#6b4a00; display:flex; align-items:center; flex-wrap:wrap; }
     .si-cfg-map-wrap { max-height:240px; overflow-y:auto; border:1px solid #e5e5e5; border-radius:8px; margin-bottom:4px; }
     .si-cfg-table { width:100%; border-collapse:collapse; font-size:.8rem; }
     .si-cfg-table thead tr { background:#f5f0f0; position:sticky; top:0; z-index:1; }
-    .si-cfg-table th { padding:8px 12px; text-align:left; font-size:.72rem; font-weight:700; text-transform:uppercase; color:#630100; letter-spacing:.3px; }
+    .si-cfg-table th { padding:8px 12px; text-align:left; font-size:.72rem; font-weight:700; text-transform:uppercase; color:#800000; letter-spacing:.3px; }
     .si-cfg-table td { padding:8px 12px; border-top:1px solid #f0eded; vertical-align:middle; }
     .si-cfg-from code { background:#f5f5f5; padding:2px 7px; border-radius:4px; font-size:.78rem; color:#333; }
     .si-cfg-sel { border:1px solid #d0d0d0; border-radius:6px; padding:5px 8px; font-size:.79rem; width:100%; background:#fff; }
-    .si-cfg-sel:focus { outline:none; border-color:#630100; }
+    .si-cfg-sel:focus { outline:none; border-color:#800000; }
     .si-cfg-status { display:inline-block; padding:2px 8px; border-radius:12px; font-size:.72rem; font-weight:700; }
     .si-cfg-ok   { background:#eafaf1; color:#1a7a40; }
     .si-cfg-warn { background:#fff8ec; color:#b35900; }
     .si-cfg-note { margin-top:16px; background:#eef4ff; border:1px solid #c5d8f5; border-radius:8px; padding:10px 14px; font-size:.76rem; color:#1a3a7a; line-height:1.6; }
-    .si-cfg-sel-btn { background:#f5f0f0; border:1px solid #d8c8c8; border-radius:6px; padding:4px 12px; font-size:.75rem; font-weight:600; color:#630100; cursor:pointer; }
+    .si-cfg-sel-btn { background:#f5f0f0; border:1px solid #d8c8c8; border-radius:6px; padding:4px 12px; font-size:.75rem; font-weight:600; color:#800000; cursor:pointer; }
     .si-cfg-sel-btn:hover { background:#ede0e0; }
     /* ── Detected period badge ── */
     .si-period-badge { display:inline-flex; align-items:center; gap:8px; margin:0 20px 8px; padding:6px 14px; border-radius:20px; font-size:.78rem; font-weight:700; width:fit-content; }
@@ -225,9 +225,9 @@
     .si-res-details { margin:0 20px 6px; border:1px solid #e5ded0; border-radius:8px; background:#fffdf7; overflow:hidden; }
     .si-res-details summary { list-style:none; cursor:pointer; padding:8px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:.79rem; }
     .si-res-details summary::-webkit-details-marker { display:none; }
-    .si-res-details summary::before { content:'\25B8'; margin-right:8px; display:inline-block; transition:transform .15s; color:#630100; font-size:.85em; }
+    .si-res-details summary::before { content:'\25B8'; margin-right:8px; display:inline-block; transition:transform .15s; color:#800000; font-size:.85em; }
     .si-res-details[open] summary::before { transform:rotate(90deg); }
-    .si-res-summary-title { font-weight:800; color:#630100; }
+    .si-res-summary-title { font-weight:800; color:#800000; }
     .si-res-summary-counts { display:flex; gap:10px; flex-wrap:wrap; font-size:.72rem; font-weight:700; }
     .si-res-ok   { color:#1a7a40; }
     .si-res-new  { color:#1565c0; }
@@ -245,7 +245,7 @@
     .si-res-scroll table { width:100%; border-collapse:collapse; font-size:.8rem; margin-bottom:0; }
     .si-res-scroll thead { position:sticky; top:0; z-index:1; }
     .si-res-scroll thead tr { background:#f5f0f0; }
-    .si-res-scroll th { padding:6px 10px; text-align:left; font-size:.7rem; font-weight:700; text-transform:uppercase; color:#630100; }
+    .si-res-scroll th { padding:6px 10px; text-align:left; font-size:.7rem; font-weight:700; text-transform:uppercase; color:#800000; }
     .si-res-scroll td { padding:6px 10px; border-top:1px solid #f0eded; vertical-align:middle; }
     .si-hist-badge { display:inline-block; padding:2px 8px; border-radius:12px; font-size:.7rem; font-weight:700; }
     .si-hist-existing { background:#eafaf1; color:#1a7a40; }
@@ -254,11 +254,11 @@
     .si-hist-ambiguous{ background:#fff3e0; color:#8a4b00; }
     /* A row that still needs the user's decision (unresolved Section / Faculty). */
     .si-res-scroll tr.si-row-needs td { background:#fdecec; }
-    .si-res-scroll tr.si-row-needs td:first-child { box-shadow:inset 3px 0 0 #c62828; font-weight:600; color:#8b1a1a; }
+    .si-res-scroll tr.si-row-needs td:first-child { box-shadow:inset 3px 0 0 #c62828; font-weight:600; color:#800000; }
     .si-res-scroll tr.si-row-needs .si-hist-sel,
     .si-res-scroll tr.si-row-needs .si-hist-sec-res select { border-color:#c62828; box-shadow:0 0 0 2px rgba(198,40,40,.12); }
     .si-hist-sel { border:1px solid #d0d0d0; border-radius:6px; padding:5px 8px; font-size:.78rem; width:100%; max-width:260px; background:#fff; }
-    .si-hist-add-btn { background:none; border:1px dashed #c8a8a8; color:#630100; border-radius:6px; padding:4px 10px; font-size:.72rem; font-weight:600; cursor:pointer; }
+    .si-hist-add-btn { background:none; border:1px dashed #c8a8a8; color:#800000; border-radius:6px; padding:4px 10px; font-size:.72rem; font-weight:600; cursor:pointer; }
     .si-hist-add-btn:hover { background:#fff0f0; }
     .si-hist-sec-res { display:flex; gap:5px; }
     .si-hist-sec-res select { border:1px solid #d0d0d0; border-radius:6px; padding:4px 6px; font-size:.75rem; background:#fff; max-width:100px; }
@@ -413,19 +413,19 @@
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px 20px;margin-bottom:4px;">
         <label style="display:flex;align-items:center;gap:6px;font-size:.83rem;cursor:pointer;">
-          <input type="checkbox" class="si-yl-cb" value="1" style="accent-color:#630100;width:14px;height:14px;"> 1st Year
+          <input type="checkbox" class="si-yl-cb" value="1" style="accent-color:#800000;width:14px;height:14px;"> 1st Year
         </label>
         <label style="display:flex;align-items:center;gap:6px;font-size:.83rem;cursor:pointer;">
-          <input type="checkbox" class="si-yl-cb" value="2" style="accent-color:#630100;width:14px;height:14px;"> 2nd Year
+          <input type="checkbox" class="si-yl-cb" value="2" style="accent-color:#800000;width:14px;height:14px;"> 2nd Year
         </label>
         <label style="display:flex;align-items:center;gap:6px;font-size:.83rem;cursor:pointer;">
-          <input type="checkbox" class="si-yl-cb" value="3" style="accent-color:#630100;width:14px;height:14px;"> 3rd Year
+          <input type="checkbox" class="si-yl-cb" value="3" style="accent-color:#800000;width:14px;height:14px;"> 3rd Year
         </label>
         <label style="display:flex;align-items:center;gap:6px;font-size:.83rem;cursor:pointer;">
-          <input type="checkbox" class="si-yl-cb" value="4" style="accent-color:#630100;width:14px;height:14px;"> 4th Year
+          <input type="checkbox" class="si-yl-cb" value="4" style="accent-color:#800000;width:14px;height:14px;"> 4th Year
         </label>
         <label style="display:flex;align-items:center;gap:6px;font-size:.83rem;cursor:pointer;">
-          <input type="checkbox" class="si-yl-cb" value="5" style="accent-color:#630100;width:14px;height:14px;"> 5th Year
+          <input type="checkbox" class="si-yl-cb" value="5" style="accent-color:#800000;width:14px;height:14px;"> 5th Year
         </label>
       </div>
 
@@ -519,10 +519,10 @@
         </div>
         <div id="siConfirmMsg" style="font-size:.84rem;color:#555;line-height:1.55;margin-bottom:16px;overflow-y:auto;min-height:0;padding-right:4px;"></div>
         <div style="display:flex;gap:10px;justify-content:flex-end;flex-shrink:0;">
-          <button onclick="siConfirmCancel()" style="background:none;border:1.5px solid #ccc;color:#666;padding:9px 20px;border-radius:7px;font-size:.83rem;font-weight:600;cursor:pointer;transition:border-color .15s,color .15s;" onmouseover="this.style.borderColor='#630100';this.style.color='#630100';" onmouseout="this.style.borderColor='#ccc';this.style.color='#666';">
+          <button onclick="siConfirmCancel()" style="background:none;border:1.5px solid #ccc;color:#666;padding:9px 20px;border-radius:7px;font-size:.83rem;font-weight:600;cursor:pointer;transition:border-color .15s,color .15s;" onmouseover="this.style.borderColor='#600000';this.style.color='#600000';" onmouseout="this.style.borderColor='#ccc';this.style.color='#666';">
             <i class="fas fa-times"></i> <span id="siConfirmCancelLbl">Cancel</span>
           </button>
-          <button id="siConfirmOkBtn" onclick="siConfirmOk()" style="background:linear-gradient(135deg,#630100,#4b0a0a);color:#fff;border:none;padding:9px 20px;border-radius:7px;font-size:.83rem;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:7px;">
+          <button id="siConfirmOkBtn" onclick="siConfirmOk()" style="background:linear-gradient(135deg,#800000,#800000);color:#fff;border:none;padding:9px 20px;border-radius:7px;font-size:.83rem;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:7px;">
             <i class="fas fa-check-circle"></i> <span id="siConfirmOkLbl">Confirm</span>
           </button>
         </div>

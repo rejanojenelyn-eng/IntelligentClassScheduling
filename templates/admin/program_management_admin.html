@@ -208,6 +208,7 @@
                 <option value="true">Active</option>
                 <option value="false">Inactive</option>
               </select>
+              <button type="button" class="fc-btn fc-link" data-filter-clear="#pmdSecYLFilter, #pmdSecFilter" title="Show all year levels and statuses"><i class="fas fa-rotate-left"></i> Clear All</button>
               <button class="pmd-add-btn" onclick="openAddSection()">
                 <i class="fas fa-plus"></i> ADD SECTION
               </button>
@@ -286,7 +287,7 @@
 
     <!-- Shown instead of the form when the program already has schedule(s) on file -->
     <div id="editProgLockedNotice" style="display:none;">
-      <div class="lock-warn-banner" style="background: linear-gradient(135deg,#b71c1c,#7f0000);">
+      <div class="lock-warn-banner" style="background: linear-gradient(135deg,#b71c1c,#800000);">
         <i class="fas fa-lock"></i>
         <div>
           <span class="lock-warn-title">EDITING LOCKED</span>
@@ -391,7 +392,7 @@
               <input type="checkbox" id="addSecBridging" name="with_bridging" value="1">
               <span class="ep-yl-slider"></span>
             </label>
-            <span style="font-size:.8rem;font-weight:700;color:#630100;">WITH BRIDGING</span>
+            <span style="font-size:.8rem;font-weight:700;color:#800000;">WITH BRIDGING</span>
           </div>
           <span style="font-size:.72rem;color:#888;margin-top:4px;display:block;">
             Schedules this section's Bridging subjects in Schedule Generation and the Manual Editor.
@@ -413,7 +414,7 @@
 <!-- ── MODAL: Delete Program Confirm ───────────────── -->
 <div id="modalDeleteProgram" class="s-modal">
   <div class="s-modal-box w-sm">
-    <div class="lock-warn-banner" style="background: linear-gradient(135deg,#b71c1c,#7f0000);">
+    <div class="lock-warn-banner" style="background: linear-gradient(135deg,#b71c1c,#800000);">
       <i class="fas fa-exclamation-triangle"></i>
       <div>
         <span class="lock-warn-title">DEACTIVATE PROGRAM</span>
@@ -510,7 +511,7 @@
               <input type="checkbox" id="editSecBridging" value="1">
               <span class="ep-yl-slider"></span>
             </label>
-            <span style="font-size:.8rem;font-weight:700;color:#630100;">WITH BRIDGING</span>
+            <span style="font-size:.8rem;font-weight:700;color:#800000;">WITH BRIDGING</span>
           </div>
           <span style="font-size:.72rem;color:#888;margin-top:4px;display:block;">
             Schedules this section's Bridging subjects in Schedule Generation and the Manual Editor.

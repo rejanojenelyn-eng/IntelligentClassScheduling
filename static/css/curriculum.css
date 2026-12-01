@@ -2,8 +2,8 @@
 
 :root {
     --pup-maroon: #800000;
-    --pup-maroon-dark: #4b0a0a;
-    --pup-maroon-mid: #630100;
+    --pup-maroon-dark: #600000;
+    --pup-maroon-mid: #800000;
 }
 
 /* =========================================================
@@ -77,7 +77,7 @@
 
 /* Selection Boxes */
 .selection-box-maroon {
-    background: #630100;
+    background: #800000;
     padding: 15px;
     border-radius: 2px;
 }
@@ -149,7 +149,7 @@
 
 .helper-text-italic {
     font-style: italic;
-    color: #630100;
+    color: #800000;
     font-size: 0.85rem;
     margin: 15px 0;
     font-weight: 500;
@@ -157,7 +157,7 @@
 
 /* Selection Panel (View Page) */
 .selection-panel-main {
-    background: #630100;
+    background: #800000;
     border-radius: 4px;
     overflow: hidden;
     margin-bottom: 25px;
@@ -172,7 +172,7 @@
 }
 
 .row-bottom-panel {
-    background: #4b0a0a;
+    background: #800000;
     padding: 10px 15px;
     display: flex;
     gap: 40px;
@@ -250,7 +250,7 @@
     background: #FFFDF9;
     border: 1px solid #e2d1d1;
     padding: 10px 15px;
-    color: #630100;
+    color: #800000;
     font-weight: 600;
 }
 
@@ -271,7 +271,7 @@
 }
 
 .subjects-table-exact thead th {
-    background: #630100;
+    background: #800000;
     color: white;
     padding: 10px 10px;
     text-align: left;
@@ -316,9 +316,9 @@
 
 .banner-title-box,
 .banner-info-box {
-    border: 4px solid #630100;
+    border: 4px solid #800000;
     padding: 8px 15px;
-    color: #630100;
+    color: #800000;
     font-weight: 900;
     background: #fff;
     text-transform: uppercase;
@@ -372,11 +372,11 @@
     border-radius: 8px;
     overflow: hidden;
     box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
 }
 
 .modal-header-maroon {
-    background: #630100;
+    background: #800000;
     color: #fff;
     padding: 15px 20px;
     display: flex;
@@ -429,7 +429,7 @@
 
 .form-group-modal label {
     font-weight: 800;
-    color: #630100;
+    color: #800000;
     font-size: 0.75rem;
     margin-bottom: 4px;
     text-transform: uppercase;
@@ -454,7 +454,7 @@
     padding: 10px;
     border: 1px solid #ccc;
     border-radius: 4px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     font-size: 0.85rem;
 }
 
@@ -462,7 +462,7 @@
     display: block;
     width: 100%;
     padding: 8px;
-    border: 1px dashed #630100;
+    border: 1px dashed #800000;
     border-radius: 5px;
     background: #fafafa;
     font-size: 0.85rem;
@@ -550,7 +550,7 @@
 }
 
 .btn-confirm {
-    background: #630100;
+    background: #800000;
     color: #fff;
     width: 100%;
 }
@@ -674,7 +674,7 @@
 .btn-edit-icon {
     background: transparent;
     border: none;
-    color: #630100;
+    color: #800000;
     font-size: 1.1rem;
     cursor: pointer;
     transition: color 0.2s, transform 0.2s;
@@ -684,14 +684,14 @@
 }
 
 .btn-edit-icon:hover {
-    color: #800000;
+    color: #600000;
     transform: scale(1.1);
 }
 
 /* Grouping outline style for Curriculum List matching the UI mock */
 .program-group-header {
-    border: 1px solid #630100;
-    color: #630100;
+    border: 1px solid #800000;
+    color: #800000;
     font-weight: 800;
     font-size: 0.9rem;
     padding: 8px 15px;
@@ -767,13 +767,13 @@
 }
 
 .import-type-btn:hover {
-    border-color: #630100;
+    border-color: #600000;
     background: #fff8f8;
 }
 
 .import-type-icon {
     font-size: 2rem;
-    color: #630100;
+    color: #800000;
     flex-shrink: 0;
 }
 
@@ -883,11 +883,11 @@
 .pdf-subject-count {
     font-size: 0.82rem;
     font-weight: 700;
-    color: #630100;
+    color: #800000;
 }
 
 .btn-add-row {
-    background: #630100;
+    background: #800000;
     color: white;
     border: none;
     padding: 5px 14px;
@@ -900,7 +900,7 @@
     gap: 6px;
 }
 
-.btn-add-row:hover { background: #800000; }
+.btn-add-row:hover { background: #600000; }
 
 .pdf-review-table-wrapper {
     flex: 1;
@@ -922,7 +922,7 @@
 }
 
 .pdf-review-table thead th {
-    background: #630100;
+    background: #800000;
     color: white;
     padding: 8px 8px;
     text-align: left;
@@ -959,7 +959,7 @@
 /* ── Group header rows ─────────────────────────────────────── */
 
 .rev-group-hdr td {
-    background: #4b0a0a;
+    background: #800000;
     color: #fff;
     padding: 5px 10px;
     font-weight: 800;
@@ -1027,7 +1027,7 @@
 
 .btn-group-apply {
     background: #fff;
-    color: #4b0a0a;
+    color: #800000;
     border: none;
     border-radius: 3px;
     padding: 3px 10px;
@@ -1071,7 +1071,7 @@
     box-sizing: border-box;
 }
 
-.rev-input:focus { outline: none; border-color: #630100; box-shadow: 0 0 0 2px rgba(99,1,0,.12); }
+.rev-input:focus { outline: none; border-color: #800000; box-shadow: 0 0 0 2px rgba(128,0,0,.12); }
 
 .rev-missing { border-color: #e74c3c !important; background: #fff5f5 !important; }
 
@@ -1144,7 +1144,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    background: linear-gradient(90deg, #4b0a0a 0%, #700000 100%);
+    background: linear-gradient(90deg, #800000 0%, #800000 100%);
     color: #fff;
     padding: 9px 16px;
     border-radius: 5px 5px 0 0;
@@ -1215,7 +1215,7 @@
 .rev-sem-title {
     font-weight: 800;
     font-size: 0.82rem;
-    color: #630100;
+    color: #800000;
     text-transform: uppercase;
     letter-spacing: 0.4px;
     display: flex;
@@ -1289,7 +1289,7 @@
     overflow: hidden;
 }
 .curr-exp-header {
-    background: linear-gradient(135deg, #800000 0%, #a30000 100%);
+    background: linear-gradient(135deg, #800000 0%, #800000 100%);
     padding: 18px 22px; display: flex; align-items: center; gap: 14px; flex-shrink: 0;
 }
 .curr-exp-header-icon {
@@ -1425,7 +1425,7 @@
     font-size: .76rem; color: #800000; font-weight: 600; background: none;
     border: none; cursor: pointer; padding: 2px 0; text-decoration: underline;
 }
-.curr-exp-fmt-sel-all:hover { color: #a30000; }
+.curr-exp-fmt-sel-all:hover { color: #600000; }
 /* Filename / settings */
 .curr-exp-filename-wrap { position: relative; display: flex; align-items: center; margin-top: 4px; }
 .curr-exp-filename-wrap i {
@@ -1479,7 +1479,7 @@
     display: flex; align-items: center; gap: 8px; transition: background .15s;
     min-width: 140px; justify-content: center;
 }
-.curr-exp-confirm:hover    { background: #a30000; }
+.curr-exp-confirm:hover    { background: #600000; }
 .curr-exp-confirm:disabled { background: #bbb; cursor: not-allowed; }
 /* Loading overlay */
 .curr-exp-loading-overlay {
@@ -1527,7 +1527,7 @@
 
 .pdf-raw-details summary {
     cursor: pointer;
-    color: #630100;
+    color: #800000;
     font-weight: 700;
     font-size: 0.78rem;
     user-select: none;
@@ -1641,7 +1641,7 @@
 }
 .curr-prog-search-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .curr-prog-search-trigger:hover,
-.curr-prog-search-wrapper.open .curr-prog-search-trigger { border-color: #800000; }
+.curr-prog-search-wrapper.open .curr-prog-search-trigger { border-color: #600000; }
 .curr-prog-search-chevron { font-size: 0.65rem; color: #999; flex-shrink: 0; transition: transform 0.15s; }
 .curr-prog-search-wrapper.open .curr-prog-search-chevron { transform: rotate(180deg); }
 .curr-prog-search-menu {
@@ -1669,7 +1669,7 @@
 .curr-prog-search-list { max-height: 220px; overflow-y: auto; }
 .curr-prog-search-option { padding: 8px 12px; cursor: pointer; font-size: 0.78rem; color: #333; border-bottom: 1px solid #f0f0f0; }
 .curr-prog-search-option:last-child { border-bottom: none; }
-.curr-prog-search-option:hover { background: #fdf5f5; color: #800000; }
+.curr-prog-search-option:hover { background: #fdf5f5; color: #600000; }
 
 .curr-btn-sort {
     padding: 8px 14px;
@@ -2023,7 +2023,7 @@
 .pdf-scanned-warn {
     margin-top: 8px;
     background: #fff3cd;
-    border: 1px solid #ffc107;
+    border: 1px solid #ffdf00;
     color: #856404;
     padding: 8px 12px;
     border-radius: 4px;
@@ -2041,13 +2041,13 @@
    so the other pages that load curriculum.css are unaffected.
    ══════════════════════════════════════════════════════════════════════ */
 .curriculum-ui {
-    --cm-maroon: #7a0c0c;
-    --cm-maroon-dark: #5c0808;
+    --cm-maroon: #800000;
+    --cm-maroon-dark: #600000;
     --cm-ink: #1f2430;
     --cm-muted: #6b7280;
     --cm-line: #e7e9ee;
     --cm-soft: #f6f7f9;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
 }
 
 /* Header + underline tabs */
@@ -2059,7 +2059,7 @@
 .curriculum-ui .cm-tab {
     display: inline-flex; align-items: center; gap: 10px;
     background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px;
-    padding: 12px 22px 13px; font: 600 .95rem 'Inter', sans-serif; color: var(--cm-muted); cursor: pointer;
+    padding: 12px 22px 13px; font: 600 .95rem 'Montserrat', sans-serif; color: var(--cm-muted); cursor: pointer;
     transition: color .15s, border-color .15s;
 }
 .curriculum-ui .cm-tab i { font-size: 1rem; }
@@ -2078,10 +2078,10 @@
 }
 .curriculum-ui .cm-search i { color: var(--cm-muted); }
 .curriculum-ui .cm-search input {
-    flex: 1; border: 0; outline: 0; background: transparent; font: 400 .92rem 'Inter', sans-serif; color: var(--cm-ink);
+    flex: 1; border: 0; outline: 0; background: transparent; font: 400 .92rem 'Montserrat', sans-serif; color: var(--cm-ink);
 }
 .curriculum-ui .cm-search:focus-within,
-.curriculum-ui .cm-select:focus-within { border-color: var(--cm-maroon); box-shadow: 0 0 0 3px rgba(122, 12, 12, .08); }
+.curriculum-ui .cm-select:focus-within { border-color: var(--cm-maroon); box-shadow: 0 0 0 3px rgba(128, 0, 0, .08); }
 
 .curriculum-ui .cm-select {
     position: relative; display: flex; align-items: center; gap: 12px;
@@ -2096,7 +2096,7 @@
 .curriculum-ui .cm-select select {
     appearance: none; -webkit-appearance: none; border: 0; outline: 0; background: transparent;
     padding: 0 18px 0 0; margin: 0; width: 100%; cursor: pointer;
-    font: 600 .82rem 'Inter', sans-serif; color: var(--cm-ink);
+    font: 600 .82rem 'Montserrat', sans-serif; color: var(--cm-ink);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .curriculum-ui .cm-caret { position: absolute; right: 14px; font-size: .72rem; color: var(--cm-ink); pointer-events: none; }
@@ -2105,8 +2105,8 @@
 .curriculum-ui .cm-btn-export {
     display: inline-flex; align-items: center; justify-content: center; gap: 10px;
     height: 46px; padding: 0 30px; border: 0; border-radius: 10px; cursor: pointer;
-    background: var(--cm-maroon); color: #fff; font: 600 .95rem 'Inter', sans-serif;
-    box-shadow: 0 4px 12px rgba(122, 12, 12, .22); transition: background .15s;
+    background: var(--cm-maroon); color: #fff; font: 600 .95rem 'Montserrat', sans-serif;
+    box-shadow: 0 4px 12px rgba(128, 0, 0, .22); transition: background .15s;
 }
 .curriculum-ui .cm-btn-export:hover { background: var(--cm-maroon-dark); }
 
@@ -2127,7 +2127,7 @@
 .curriculum-ui .cm-summary-sep { width: 1px; height: 18px; background: var(--cm-line); }
 .curriculum-ui .cm-summary-ay select {
     appearance: none; -webkit-appearance: none; border: 0; outline: 0; background: transparent;
-    font: 500 .9rem 'Inter', sans-serif; color: var(--cm-ink); cursor: pointer; padding: 0;
+    font: 500 .9rem 'Montserrat', sans-serif; color: var(--cm-ink); cursor: pointer; padding: 0;
 }
 
 /* Table */
@@ -2138,7 +2138,7 @@
 .curriculum-ui .cm-table { width: 100%; border-collapse: collapse; }
 .curriculum-ui .cm-table thead th {
     background: var(--cm-maroon); color: #fff; text-align: left; white-space: nowrap;
-    padding: 13px 26px; font: 600 .9rem 'Inter', sans-serif; letter-spacing: .1px; user-select: none;
+    padding: 13px 26px; font: 600 .9rem 'Montserrat', sans-serif; letter-spacing: .1px; user-select: none;
 }
 .curriculum-ui .cm-table th.cm-sortable { cursor: pointer; }
 .curriculum-ui .cm-table th.cm-sortable i { margin-left: 6px; font-size: .72rem; opacity: .75; }
@@ -2188,12 +2188,12 @@
 /* ── Custom dropdown panel for .cm-select (replaces the cramped native list) ── */
 .curriculum-ui .cm-select select.cm-dd-native { display: none; }
 .curriculum-ui .cm-select { outline: none; }
-.curriculum-ui .cm-select:focus-visible { border-color: var(--cm-maroon); box-shadow: 0 0 0 3px rgba(122, 12, 12, .08); }
-.curriculum-ui .cm-select.cm-dd-open { border-color: var(--cm-maroon); box-shadow: 0 0 0 3px rgba(122, 12, 12, .08); }
+.curriculum-ui .cm-select:focus-visible { border-color: var(--cm-maroon); box-shadow: 0 0 0 3px rgba(96, 0, 0, .08); }
+.curriculum-ui .cm-select.cm-dd-open { border-color: var(--cm-maroon); box-shadow: 0 0 0 3px rgba(128, 0, 0, .08); }
 .curriculum-ui .cm-select.cm-dd-open .cm-caret { transform: rotate(180deg); }
 .curriculum-ui .cm-caret { transition: transform .15s; }
 .curriculum-ui .cm-dd-value {
-    display: block; padding-right: 18px; font: 600 .82rem 'Inter', sans-serif; color: var(--cm-ink);
+    display: block; padding-right: 18px; font: 600 .82rem 'Montserrat', sans-serif; color: var(--cm-ink);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .curriculum-ui .cm-dd-menu {
@@ -2211,13 +2211,13 @@
 }
 .curriculum-ui .cm-dd-search i { color: var(--cm-muted); font-size: .85rem; }
 .curriculum-ui .cm-dd-search input {
-    flex: 1; border: 0; outline: 0; background: transparent; font: 400 .88rem 'Inter', sans-serif; color: var(--cm-ink);
+    flex: 1; border: 0; outline: 0; background: transparent; font: 400 .88rem 'Montserrat', sans-serif; color: var(--cm-ink);
 }
 .curriculum-ui .cm-dd-list { max-height: 340px; overflow-y: auto; padding-right: 2px; }
 .curriculum-ui .cm-dd-item {
     display: flex; align-items: center; justify-content: space-between; gap: 18px;
     padding: 10px 14px; border-radius: 8px; cursor: pointer;
-    font: 500 .88rem/1.35 'Inter', sans-serif; color: var(--cm-ink);
+    font: 500 .88rem/1.35 'Montserrat', sans-serif; color: var(--cm-ink);
 }
 .curriculum-ui .cm-dd-item + .cm-dd-item { margin-top: 2px; }
 .curriculum-ui .cm-dd-item:hover { background: var(--cm-soft); }
@@ -2237,7 +2237,7 @@
 .curriculum-ui .cm-btn-import {
     display: inline-flex; align-items: center; justify-content: center; gap: 10px; flex: 0 0 auto;
     height: 46px; padding: 0 24px; border: 1.5px solid var(--cm-maroon); border-radius: 10px; cursor: pointer;
-    background: #fff; color: var(--cm-maroon); font: 600 .95rem 'Inter', sans-serif; white-space: nowrap;
+    background: #fff; color: var(--cm-maroon); font: 600 .95rem 'Montserrat', sans-serif; white-space: nowrap;
     transition: background .15s;
 }
 .curriculum-ui .cm-btn-import:hover { background: #fbeeee; }

@@ -46,7 +46,7 @@
         ov.setAttribute('role', 'alertdialog');
         ov.setAttribute('aria-modal', 'true');
         ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(20,0,0,.55);' +
-            'display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,Arial,sans-serif;';
+            'display:flex;align-items:center;justify-content:center;padding:16px;font-family:Montserrat,Arial,sans-serif;';
         ov.innerHTML =
             '<div style="width:min(460px,100%);background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.35);">' +
               '<div style="background:#800000;color:#fff;padding:14px 18px;font-weight:800;font-size:1rem;">' +

@@ -40,7 +40,7 @@
 }
 
 .se-hdr {
-    background: linear-gradient(135deg, #630100, #4b0a0a);
+    background: linear-gradient(135deg, #800000, #800000);
     color: #fff;
     padding: 16px 24px;
     display: flex;
@@ -84,9 +84,9 @@
     font-size: .73rem;
     font-weight: 800;
     text-transform: uppercase;
-    color: #630100;
+    color: #800000;
     letter-spacing: .5px;
-    border-left: 3px solid #630100;
+    border-left: 3px solid #800000;
     padding-left: 8px;
     margin-bottom: 12px;
     margin-top: 18px;
@@ -118,7 +118,7 @@
 .se-sum-num {
     font-size: 1.4rem;
     font-weight: 900;
-    color: #630100;
+    color: #800000;
     display: block;
     line-height: 1;
 }
@@ -165,7 +165,7 @@
 .se-filter-box h4 {
     font-size: .72rem;
     font-weight: 800;
-    color: #630100;
+    color: #800000;
     text-transform: uppercase;
     letter-spacing: .4px;
     margin: 0 0 10px;
@@ -189,7 +189,7 @@
 }
 
 .se-cb-item input[type=checkbox] {
-    accent-color: #630100;
+    accent-color: #800000;
     width: 14px;
     height: 14px;
     cursor: pointer;
@@ -217,7 +217,7 @@
 }
 
 .se-prog-search:focus {
-    border-color: #630100;
+    border-color: #800000;
 }
 
 .se-prog-actions {
@@ -238,8 +238,8 @@
 }
 
 .se-prog-actions button:hover {
-    border-color: #630100;
-    color: #630100;
+    border-color: #600000;
+    color: #600000;
 }
 
 .se-prog-list {
@@ -269,7 +269,7 @@
 }
 
 .se-prog-item input[type=checkbox] {
-    accent-color: #630100;
+    accent-color: #800000;
     width: 13px;
     height: 13px;
     flex-shrink: 0;
@@ -305,16 +305,16 @@
 }
 
 .se-fmt-card:hover {
-    border-color: #630100;
+    border-color: #600000;
     background: #fff8f8;
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(99, 1, 0, .1);
+    box-shadow: 0 4px 12px rgba(96, 0, 0, .1);
 }
 
 .se-fmt-card.sel {
-    border-color: #630100;
+    border-color: #800000;
     background: #fff0f0;
-    box-shadow: 0 0 0 3px rgba(99, 1, 0, .12);
+    box-shadow: 0 0 0 3px rgba(128, 0, 0, .12);
 }
 
 .se-fmt-chk {
@@ -335,8 +335,8 @@
 }
 
 .se-fmt-card.sel .se-fmt-chk {
-    border-color: #630100;
-    background: #630100;
+    border-color: #800000;
+    background: #800000;
     color: #fff;
 }
 
@@ -386,7 +386,7 @@
 }
 
 .se-fmt-table .se-fmt-icon {
-    color: #630100;
+    color: #800000;
 }
 
 .se-fmt-calendar .se-fmt-icon {
@@ -424,8 +424,8 @@
 }
 
 .se-fn-input:focus {
-    border-color: #630100;
-    box-shadow: 0 0 0 2px rgba(99, 1, 0, .1);
+    border-color: #800000;
+    box-shadow: 0 0 0 2px rgba(128, 0, 0, .1);
 }
 
 /* Footer */
@@ -452,12 +452,12 @@
 }
 
 .se-btn-cancel:hover {
-    border-color: #630100;
-    color: #630100;
+    border-color: #600000;
+    color: #600000;
 }
 
 .se-btn-export {
-    background: linear-gradient(135deg, #630100, #4b0a0a);
+    background: linear-gradient(135deg, #800000, #800000);
     color: #fff;
     border: none;
     padding: 10px 24px;
@@ -515,12 +515,12 @@
 }
 
 .se-ring:nth-child(1) {
-    border-top-color: #630100;
+    border-top-color: #800000;
     animation-duration: 1.2s;
 }
 
 .se-ring:nth-child(2) {
-    border-right-color: #900000;
+    border-right-color: #800000;
     inset: 9px;
     animation-duration: .9s;
     animation-direction: reverse;
@@ -541,7 +541,7 @@
 .se-spin-lbl {
     font-size: .9rem;
     font-weight: 700;
-    color: #630100;
+    color: #800000;
 }
 
 .se-spin-sub {

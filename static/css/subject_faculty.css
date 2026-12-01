@@ -1,7 +1,7 @@
 /* General Styling for the Subject Offerings Page */
 .subject-offerings-wrapper {
     padding: 25px;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
 }
 
 /* Header Section with Title and Buttons */
@@ -37,7 +37,7 @@
     gap: 8px;
 }
 .btn-export-excel:hover, .btn-export-pdf:hover {
-    background-color: #A40000;
+    background-color: #600000;
 }
 
 /* Filter Bar Styling */
@@ -63,7 +63,7 @@
     padding: 8px 12px;
     border-radius: 4px;
     border: 1px solid #ccc;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     font-size: 0.9rem;
 }
 

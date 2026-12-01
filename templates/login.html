@@ -8,7 +8,7 @@
     <link href="{{ url_for('static', filename='css/fonts.css') }}" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Montserrat', sans-serif; }
 
         body {
             height: 100vh;
@@ -45,13 +45,13 @@
             text-align: center;
         }
         .card-left img { width: 240px; margin-bottom: 22px; }
-        .card-left h1 { color: #4b0a0a; font-size: 2.6rem; font-weight: 800; line-height: 1.1; margin-bottom: 5px; }
-        .card-left p  { color: #4b0a0a; font-weight: 700; font-size: 1.1rem; letter-spacing: 0.5px; }
+        .card-left h1 { color: #800000; font-size: 2.6rem; font-weight: 800; line-height: 1.1; margin-bottom: 5px; }
+        .card-left p  { color: #800000; font-weight: 700; font-size: 1.1rem; letter-spacing: 0.5px; }
 
         /* RIGHT */
         .card-right {
             flex: 1.1;
-            background: linear-gradient(145deg, #4b0a0a 0%, #800000 60%, #b22222 100%);
+            background: linear-gradient(145deg, #800000 0%, #800000 60%, #b22222 100%);
             padding: 50px 45px 40px;
             color: #fff;
             display: flex;
@@ -113,7 +113,7 @@
             padding: 11px;
             margin: 18px auto 0;
             background: #fffdf9;
-            color: #4b0a0a;
+            color: #800000;
             border: none;
             border-radius: 50px;
             font-weight: 800;
@@ -126,7 +126,7 @@
         .login-btn:hover { background: #fff; transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.3); }
         /* Sign-in paused for the typed username: the button waits for the countdown. */
         .login-btn:disabled, .login-btn:disabled:hover {
-            background: rgba(255,253,249,0.45); color: rgba(75,10,10,0.75); cursor: not-allowed;
+            background: rgba(255,253,249,0.45); color: rgba(96,0,0,0.75); cursor: not-allowed;
             transform: none; box-shadow: none;
         }
         .login-btn i { margin-right: 6px; }
@@ -157,13 +157,13 @@
             .home-link { top: 16px; left: 16px; }
         }
 
-        .error-msg { color: #ffeb3b; font-size: 0.85rem; margin-top: 12px; text-align: center; font-weight: 600; }
+        .error-msg { color: #ffdf00; font-size: 0.85rem; margin-top: 12px; text-align: center; font-weight: 600; }
         .warn-msg {
             text-align: left; line-height: 1.45; color: #fff3c4;
-            background: rgba(0,0,0,0.22); border: 1px solid rgba(255,235,59,0.45);
+            background: rgba(0,0,0,0.22); border: 1px solid rgba(255,223,0,0.45);
             border-radius: 10px; padding: 10px 12px;
         }
-        .warn-msg i { color: #ffeb3b; margin-right: 4px; }
+        .warn-msg i { color: #ffdf00; margin-right: 4px; }
 
         /* Temporary lockout notice with Forgot Password */
         .lock-box {
@@ -171,13 +171,13 @@
             background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.35);
             font-size: 0.82rem; line-height: 1.5;
         }
-        .lock-head { font-weight: 800; font-size: 0.92rem; margin-bottom: 6px; color: #ffeb3b; }
+        .lock-head { font-weight: 800; font-size: 0.92rem; margin-bottom: 6px; color: #ffdf00; }
         .lock-head i { margin-right: 6px; }
         .lock-actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
         .lock-btn {
             flex: 1 1 140px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
             padding: 9px 12px; border-radius: 50px; text-decoration: none; font-weight: 800; font-size: 0.82rem;
-            background: #fffdf9; color: #4b0a0a; border: 1.5px solid #fffdf9; transition: 0.2s;
+            background: #fffdf9; color: #800000; border: 1.5px solid #fffdf9; transition: 0.2s;
         }
         .lock-btn:hover { background: #fff; transform: translateY(-1px); }
         .lock-btn-outline { background: transparent; color: #fff; border-color: rgba(255,255,255,0.7); }
@@ -186,10 +186,11 @@
         .lock-btn { font-family: inherit; cursor: pointer; }
         .lock-timer { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: rgba(0,0,0,0.22);
             font-size: 0.86rem; }
-        .lock-timer strong { font-size: 1.05rem; letter-spacing: 0.5px; color: #ffeb3b; font-variant-numeric: tabular-nums; }
+        .lock-timer strong { font-size: 1.05rem; letter-spacing: 0.5px; color: #ffdf00; font-variant-numeric: tabular-nums; }
         .lock-timer.done strong { color: #b9f6ca; }
 
     </style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/typography.css') }}">{# Montserrat type scale (PUP Brand Guidelines) — keep last #}
 </head>
 <body>
 

@@ -87,22 +87,22 @@
     function injectStyles() {
         if (document.getElementById('seStyles')) return;
         const css = `
-        .se-menu { position: fixed; z-index: 10050; background: #fff; border: 1px solid #630100; border-radius: 4px;
-            box-shadow: 0 6px 18px rgba(0,0,0,.18); overflow: hidden; font-family: 'Inter', sans-serif;
+        .se-menu { position: fixed; z-index: 10050; background: #fff; border: 1px solid #800000; border-radius: 4px;
+            box-shadow: 0 6px 18px rgba(0,0,0,.18); overflow: hidden; font-family: 'Montserrat', sans-serif;
             min-width: 180px; max-width: min(420px, calc(100vw - 16px)); }
         .se-search-box { padding: 7px 8px; border-bottom: 1px solid #e8e8e8; background: #fafafa; }
         .se-search { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #ddd; border-radius: 3px;
             font-size: .78rem; color: #333; outline: none; font-family: inherit; }
-        .se-search:focus { border-color: #630100; }
+        .se-search:focus { border-color: #800000; }
         .se-search::placeholder { color: #bbb; font-style: italic; }
         .se-list { max-height: 240px; overflow-y: auto; }
         .se-opt { padding: 8px 12px; cursor: pointer; font-size: .8rem; color: #333; border-bottom: 1px solid #f0f0f0;
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .se-opt:last-child { border-bottom: none; }
-        .se-opt:hover, .se-opt.active { background: #fff8f0; color: #630100; }
-        .se-opt.selected { background: #fdf0f0; color: #630100; font-weight: 700; }
+        .se-opt:hover, .se-opt.active { background: #fff8f0; color: #600000; }
+        .se-opt.selected { background: #fdf0f0; color: #800000; font-weight: 700; }
         .se-opt.disabled { color: #bbb; cursor: not-allowed; background: none; }
-        .se-opt strong { color: #630100; font-weight: 900; }
+        .se-opt strong { color: #800000; font-weight: 900; }
         .se-opt.placeholder { color: #888; font-style: italic; }
         .se-group { padding: 6px 12px 4px; font-size: .68rem; font-weight: 800; color: #1f1f1f; letter-spacing: .4px;
             text-transform: uppercase; background: #fff; }

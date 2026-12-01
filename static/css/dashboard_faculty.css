@@ -1,6 +1,6 @@
 
 body, * {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Montserrat', sans-serif;
 }
 
 .dashboard-wrapper {
@@ -62,7 +62,7 @@ body, * {
     font-size: 20px;
 }
 .btn-action-outline:hover {
-    border-color: #800000;
+    border-color: #600000;
     background-color: #fdfafb;
     transform: translateY(-2px);
 }
@@ -109,7 +109,7 @@ body, * {
 .schedule-list::-webkit-scrollbar { width: 7px; }
 .schedule-list::-webkit-scrollbar-track { background: transparent; }
 .schedule-list::-webkit-scrollbar-thumb { background: #d8b4b4; border-radius: 10px; }
-.schedule-list::-webkit-scrollbar-thumb:hover { background: #800000; }
+.schedule-list::-webkit-scrollbar-thumb:hover { background: #600000; }
 .schedule-card {
     background-color: #ffffff;
     border: 1px solid #edeff1;

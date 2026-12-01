@@ -1352,7 +1352,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function calSubjectColor(code) {
-        const colors = ['#16a085','#27ae60','#2980b9','#8e44ad','#2c3e50','#f39c12','#d35400','#c0392b'];
+        const colors = ['#16a085','#27ae60','#2980b9','#8e44ad','#2c3e50','#daa520','#d35400','#c0392b'];
         let h = 0;
         for (let i = 0; i < (code || '').length; i++) h = (code || '').charCodeAt(i) + ((h << 5) - h);
         return colors[Math.abs(h) % colors.length];
