@@ -28,8 +28,9 @@ def test_api_filters_by_starting_semester_and_imports_stamp_it():
     api = APP_SRC[APP_SRC.index('def api_sections_by_program'):]
     api = api[:api.index('\n@app.route(') if '\n@app.route(' in api else len(api)]
     assert '(sec.start_semestertype IS NULL OR sec.start_semestertype <= %s)' in api
-    # every auto-detect insert path records the import's semester
-    assert APP_SRC.count('INSERT INTO sections (programyearlevelid, sectionname, isactive, start_semestertype)') == 3
+    # every auto-detect insert path records the import's semester (and, in a
+    # sections-per-semester AY, the section's own semester — semestertype)
+    assert APP_SRC.count('INSERT INTO sections (programyearlevelid, sectionname, isactive, start_semestertype, semestertype)') == 3
     assert "sem_type=data.get('semester_type')" in APP_SRC
 
 

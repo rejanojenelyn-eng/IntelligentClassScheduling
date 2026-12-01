@@ -439,7 +439,7 @@ function openReportModal(reportType) {
     }
     if (reportType === 'class_schedule') {
         _csSelectedLayout = 'table';
-        document.querySelectorAll('.cs-ay-cb, .cs-prog-cb, .cs-yl-cb').forEach(cb => cb.addEventListener('change', _csRefreshSections));
+        document.querySelectorAll('.cs-ay-cb, .cs-sem-cb, .cs-prog-cb, .cs-yl-cb').forEach(cb => cb.addEventListener('change', _csRefreshSections));
         _csRefreshSections();
     }
     if (reportType === 'room_schedule') {
@@ -745,6 +745,8 @@ function _rsSelectLayout(el) {
 function _csRefreshSections() {
     const params = new URLSearchParams();
     [...document.querySelectorAll('.cs-ay-cb:checked')].forEach(c => params.append('ay_ids', c.value));
+    // Semester too: a sections-per-semester year lists each semester's own sections.
+    [...document.querySelectorAll('.cs-sem-cb:checked')].forEach(c => params.append('sem_types', c.value));
     _rptVals('.cs-prog-cb').forEach(v => params.append('programs', v));
     _rptVals('.cs-yl-cb').forEach(v => params.append('year_levels', v));
     return RptPick.refreshSections(document.getElementById('rptCsSecList'), 'cs-sec-cb', params);

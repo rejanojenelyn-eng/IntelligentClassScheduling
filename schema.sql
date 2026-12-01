@@ -87,6 +87,9 @@ CREATE TABLE IF NOT EXISTS public.academicyear
     startdate date,
     enddate date,
     isactive boolean DEFAULT false,
+    -- TRUE: every semester of this AY has its own section list (created when the AY is set
+    -- up: 1 per year level + a Bridging one where that semester has bridging subjects).
+    sections_per_semester BOOLEAN NOT NULL DEFAULT FALSE,
     CONSTRAINT uq_academicyear UNIQUE (yearstart, yearend)
 );
 
@@ -132,12 +135,14 @@ CREATE TABLE IF NOT EXISTS public.sections
 (
     sectionid             INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     programyearlevelid    INTEGER NOT NULL,
-    sectionname           VARCHAR(10) NOT NULL,
+    sectionname           VARCHAR(100) NOT NULL,
     withbridging          BOOLEAN NOT NULL DEFAULT FALSE,   -- "With Bridging" (Program Management)
     isactive              BOOLEAN DEFAULT true,
     start_semestertype    VARCHAR(5),   -- A/B/C: first semester of its AY it exists in; NULL = whole AY
+    semestertype          VARCHAR(1) NOT NULL DEFAULT '',   -- A/B/C: the ONE semester it belongs to
+                                                            -- (sections_per_semester AYs); '' = whole AY
     CONSTRAINT uq_section
-        UNIQUE ( programyearlevelid, sectionname ),
+        UNIQUE ( programyearlevelid, sectionname, semestertype ),
     CONSTRAINT fk_section_programyearlevel
         FOREIGN KEY (programyearlevelid)
         REFERENCES public.program_yearlevel(programyearlevelid)
