@@ -51,8 +51,23 @@ def test_full_history_instructor_overflows_to_same_specialization_only():
         assert 'CPE2' in who.values(), (seed, who)
 
 
-def test_history_instructor_kept_when_no_same_specialization_faculty_has_room():
+def test_history_is_a_preference_a_qualified_instructor_with_room_takes_the_overflow():
+    # Post-RCA decision D3/D4 (Dec 2026): teaching history is a preference, never a
+    # reason to overload. With no same-specialization instructor left, any instructor
+    # the specialization rule qualifies for the subject (here PSYC: CMPE is not a
+    # domain-restricted prefix) takes the overflow instead of a guaranteed HC9.
     fmap = {'HIST': _fac('HIST', 'Computer Engineering', load=6),
             'PSYC': _fac('PSYC', 'Psychology')}
     for seed in range(10):
-        assert set(_build(fmap, {}, seed).values()) == {'HIST'}     # unchanged strict boundary
+        who = _build(fmap, {}, seed)
+        assert list(who.values()).count('HIST') <= 2, (seed, who)   # 6 h cap = two 3 h classes
+        assert 'PSYC' in who.values(), (seed, who)
+
+
+def test_history_instructor_kept_when_no_qualified_instructor_has_room():
+    # A domain-locked instructor (PE) is not qualified for CMPE: with nobody qualified
+    # and with capacity, the history instructor is kept and HC9 reports the overload.
+    fmap = {'HIST': _fac('HIST', 'Computer Engineering', load=6),
+            'PE1': _fac('PE1', 'Physical Education')}
+    for seed in range(10):
+        assert set(_build(fmap, {}, seed).values()) == {'HIST'}

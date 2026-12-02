@@ -78,7 +78,8 @@ import functools
 import itertools
 from dataclasses import dataclass, field
 from datetime import time
-from collections import defaultdict
+from collections import defaultdict, Counter
+import time as _wallclock
 from database import get_db_connection, query_db, load_scheduler_config
 import faculty_load
 import merge_groups
@@ -531,6 +532,43 @@ def _faculty_is_at_max_load(faculty: dict, committed_hours: float) -> bool:
     ts_sub   = et.get('teachingsubstitution') or 0
     max_total = max_reg + max_pt + ts_sub
     return committed_hours >= max_total
+
+
+def load_capacity_ok(faculty: dict, existing=None, flexible_hours: float = 0.0) -> bool:
+    """Final HC9/HC2 capacity test for hours whose time is not known yet (shared
+    Teaching Substitution pool, same caps as CSPValidator._check_load_limits).
+
+    `existing` is the faculty's existing_load value from other sections: the
+    bucketed dict ({'regular', 'pt', ...}) or a legacy plain number. `flexible_hours`
+    are hours still to be placed (this schedule's planned hours); they are counted in
+    the best case -- Regular / PT headroom first, the rest drawing on TS -- so the test
+    never rejects a faculty member HC9 could accept, while rejecting anyone who is
+    already over the shared TS pool or whose total load cannot fit at all.
+    Unknown faculty -> True (nothing to check)."""
+    if not faculty:
+        return True
+    et = faculty.get('employeetype', {}) or {}
+    ts = float(et.get('teachingsubstitution', 0) or 0)
+    max_pt = float(_cap_or_default(et.get('parttimeload'), 99))
+    is_pt_fac = 'part' in (faculty.get('employeestatus', '') or '').lower()
+    reg = pt = 0.0
+    flex = float(flexible_hours or 0)
+    if isinstance(existing, dict):
+        reg = float(existing.get('regular') or 0)
+        pt = float(existing.get('pt') or 0)
+        if not reg and not pt and existing.get('total'):
+            flex += float(existing.get('total') or 0)
+    elif existing:
+        flex += float(existing)
+    if is_pt_fac:
+        # Part-time: daytime hours ARE TS hours; PT overflow draws on the same pool.
+        over = reg + max(0.0, pt + max(0.0, flex) - max_pt)
+        return over <= ts + 1e-9
+    max_reg = float(_cap_or_default(et.get('regularload'), 99))
+    over = max(0.0, reg - max_reg) + max(0.0, pt - max_pt)
+    headroom = max(0.0, max_reg - reg) + max(0.0, max_pt - pt)
+    over += max(0.0, flex - headroom)
+    return over <= ts + 1e-9
 
 
 def minutes(t_obj):
@@ -3027,6 +3065,21 @@ class CaseBasedRetriever:
 #  LAYER 3 — GA ENGINE
 # ─────────────────────────────────────────────────────────────
 
+
+def _resets_run_state(fn):
+    """generate_draft's per-run repair state (_run_ctx, _gen_existing_load,
+    _build_deadline) never outlives the run -- early returns and errors included."""
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        try:
+            return fn(self, *args, **kwargs)
+        finally:
+            self._run_ctx = None
+            self._gen_existing_load = None
+            self._build_deadline = None
+    return wrapper
+
+
 class IntelligentScheduler:
 
     def __init__(self):
@@ -3950,6 +4003,7 @@ class IntelligentScheduler:
         locked_parts: dict = {}
         trace: list = []
         placed_genes: list = []
+        _cbr_fac_hours = defaultdict(float)   # hours of instructors retained so far (HC9)
         # Side index only — subjects_by_code itself is left untouched so every
         # other consumer of the original dict keeps its exact-casing behavior.
         subjects_by_code_norm = {
@@ -4065,6 +4119,25 @@ class IntelligentScheduler:
                         violations = self.prevalidate_cbr_assignment(
                             gene, placed_genes, faculty_map, existing_load)
                         bad_flags |= {self._CBR_RULE_TO_FLAG.get(v.get('rule')) for v in violations} - {None}
+                else:
+                    # Partial proposal: check whatever it WOULD lock against other
+                    # sections' bookings before protecting it (the full check above
+                    # needs faculty + room + time; a partial one used to be locked
+                    # unchecked, which put locked rooms/times on occupied slots).
+                    if part_time_ok and room_ok and not _published_free(
+                            gene['room_id'], None, gene['days_list'], gene['start_time'], gene['end_time']):
+                        bad_flags |= {'room', 'schedule'}
+                    if part_time_ok and fac_ok and not _published_free(
+                            None, gene['faculty_id'], gene['days_list'], gene['start_time'], gene['end_time']):
+                        bad_flags |= {'faculty', 'schedule'}
+                # HC9 (shared TS pool): never retain an instructor who has no workload
+                # capacity left for this part, counting other sections' load and every
+                # instructor CBR already retained in this run (partial proposals too).
+                _need = float(gene.get('duration_hrs') or 0) or _part_hrs
+                if fac_ok and 'faculty' not in bad_flags:
+                    if not load_capacity_ok(fac, (existing_load or {}).get(a.faculty_id),
+                                            _cbr_fac_hours[a.faculty_id] + _need):
+                        bad_flags.add('faculty')
 
                 # Restricted-day rule (Settings): with it on, NSTP/OU meet ONLY on the
                 # restricted day(s) and nothing else may use them. A historical time on
@@ -4083,6 +4156,8 @@ class IntelligentScheduler:
                 }
                 if not any(lock_flags.values()):
                     continue
+                if lock_flags['faculty']:
+                    _cbr_fac_hours[a.faculty_id] += _need
 
                 key = (a.subject_code, ct, subj.get('offeringcode'))
                 full = fully_resolved and all(lock_flags.values())
@@ -4136,6 +4211,26 @@ class IntelligentScheduler:
 
         return locked_parts, trace
 
+    def _release_cbr_lock_flag(self, entry: dict, flag: str, reason: str) -> bool:
+        """Release ONE protected attribute ('faculty' | 'room' | 'schedule') of a
+        CBR-derived lock entry so no later pass (_reapply_locks) puts the old value back.
+        A user / merge-group lock (no 'source_case') is never touched. Updates this run's
+        CBR trace like _release_cbr_conflicts. Returns True when something was released."""
+        if not entry or 'source_case' not in entry or not (entry.get('lock') or {}).get(flag):
+            return False
+        entry['lock'][flag] = False
+        entry['provenance'] = 'CBR_ADAPTED'
+        entry['release_reason'] = entry.get('release_reason') or reason
+        label = f"{entry.get('class_type')}:{flag}"
+        for t in getattr(self, '_cbr_trace_ref', None) or []:
+            if t.get('subject_code') == entry.get('subject_code'):
+                t['release_reason'] = t.get('release_reason') or reason
+                t['provenance'] = 'CBR_ADAPTED'
+                if label in t.get('protected', []):
+                    t['protected'].remove(label)
+                t.setdefault('released', []).append(f'{label} ({reason})')
+        return True
+
     def _release_cbr_conflicts(self, violations: list, locked_parts: dict, cbr_trace: list) -> bool:
         """
         Section 13: a CBR-protected assignment must be releasable, not a hard lock.
@@ -4148,6 +4243,14 @@ class IntelligentScheduler:
         for v in violations:
             subj_field = (v.get('subject') or '').upper()
             flag = self._CBR_RULE_TO_FLAG.get(v.get('rule'))
+            # A load violation (HC9/HC2) names the faculty, not a subject ('multiple'):
+            # release the retained instructor of every CBR entry assigned to them.
+            if v.get('rule') in ('HC9', 'HC2') and v.get('faculty_id'):
+                _why = f"{v.get('rule')}: {v.get('detail', '')}"
+                for entry in locked_parts.values():
+                    if entry.get('faculty_id') == v.get('faculty_id'):
+                        released_any = self._release_cbr_lock_flag(entry, 'faculty', _why) or released_any
+                continue
             if not flag or not subj_field:
                 continue
             for key, entry in locked_parts.items():
@@ -4227,6 +4330,26 @@ class IntelligentScheduler:
         return cbr_trace
 
     # ── Allowed blocks for faculty ───────────────────────────────
+
+    def _extended_blocks(self, blks, subject_code: str = '') -> list:
+        """Institutionally valid times beyond the generator's standard block list, used
+        only when the standard blocks leave no feasible slot: every 30-minute-grid start
+        inside the scheduling day (7:30 AM - 9:00 PM) with one of the lengths in `blks`,
+        kept only when HC6 allows it (hc6_time_problem -- the validator's own rule, with
+        the admin's anchors when HC6 is on). Standard blocks are not repeated."""
+        durs = sorted({int(round(duration_hours(s, e) * 60)) for s, e in blks or []})
+        have = set(blks or [])
+        anchors = hc6_anchors(self._hc_cfg)
+        open_m = SCHEDULING_DAY_OPEN.hour * 60 + SCHEDULING_DAY_OPEN.minute
+        close_m = SCHEDULING_DAY_CLOSE.hour * 60 + SCHEDULING_DAY_CLOSE.minute
+        out = []
+        for d in durs:
+            for m in range(open_m, close_m - d + 1, 30):
+                s, e = time(m // 60, m % 60), time((m + d) // 60, (m + d) % 60)
+                if (s, e) in have or hc6_time_problem(subject_code, s, e, anchors):
+                    continue
+                out.append((s, e))
+        return out
 
     def _get_allowed_blocks_for_faculty(self, fac: dict, valid_blks: list) -> list:
         emp_status  = fac.get('employeestatus', '')
@@ -4415,6 +4538,21 @@ class IntelligentScheduler:
             if designee_night_allowance(_l_fac) is not None and is_night_service_slice(_l_s, _l_e):
                 _night_days[_lock['faculty_id']].update(night_service_days(_l_days))
 
+        # HC9 (shared TS pool): a subject whose instructor is locked (user lock or CBR
+        # retention) WILL be taught by that instructor, so its hours are reserved for
+        # them before any other subject is assigned -- otherwise subjects processed
+        # earlier could fill the instructor's load and the lock would overload them.
+        _lock_reserved: set = set()
+        for sub in subjects:
+            for _ct in ('Lecture', 'Lab'):
+                _l = (locked_parts or {}).get((sub['subjectcode'], _ct, sub['offeringcode']))
+                if _l and (_l.get('lock') or {}).get('faculty') and _l.get('faculty_id') in faculty_map:
+                    _hrs = faculty_load.get_subject_nominal_hours(sub) or sub.get('creditunits', 3)
+                    if (_l['faculty_id'], sub['subjectcode']) not in _lock_reserved and _hrs:
+                        _sched_units[_l['faculty_id']] += _hrs
+                        _lock_reserved.add((_l['faculty_id'], sub['subjectcode']))
+                    break
+
         for sub in subjects:
             lec_hrs      = sub.get('lecturehours', 0)
             lab_hrs      = sub.get('laboratoryhours', 0)
@@ -4448,13 +4586,12 @@ class IntelligentScheduler:
                 if not hrs:
                     return True  # lab parts have 0 hours here — no limit check needed
                 fid = fac['employeenumber']
-                et  = fac.get('employeetype', {})
-                max_reg   = _cap_or_default(et.get('regularload'), 99)
-                max_pt    = et.get('parttimeload') or 0
-                ts_sub    = et.get('teachingsubstitution') or 0
-                max_total = max_reg + max_pt + ts_sub
-                committed = faculty_load.load_total(_existing_load.get(fid)) + _sched_units.get(fid, 0)
-                return (committed + hrs) <= max_total
+                # Same shared-TS-pool rule as the final HC9 (load_capacity_ok): other
+                # sections' Regular/PT buckets + this schedule's planned hours.
+                _planned = _sched_units.get(fid, 0)
+                if (fid, sub['subjectcode']) in _lock_reserved:
+                    _planned -= hrs   # this subject's hours are already reserved for fid
+                return load_capacity_ok(fac, _existing_load.get(fid), _planned + hrs)
 
             with_capacity = [f for f in qualified_faculty if _has_load_capacity(f, nominal_hrs)]
             if with_capacity:
@@ -4504,6 +4641,19 @@ class IntelligentScheduler:
             chosen_fac = None
             if _fac_lock and _fac_lock.get('faculty_id') in faculty_map:
                 chosen_fac = faculty_map[_fac_lock['faculty_id']]
+                # A CBR-retained instructor is a preference, not a mandate (Hard
+                # Constraints > CBR): with no workload capacity left (HC9 shared TS
+                # pool) the retention is released and a qualified instructor with
+                # capacity is chosen below. A user lock is never released.
+                if 'source_case' in _fac_lock and not _has_load_capacity(chosen_fac, nominal_hrs):
+                    _rk = (chosen_fac['employeenumber'], sub['subjectcode'])
+                    if _rk in _lock_reserved:
+                        _sched_units[_rk[0]] -= nominal_hrs
+                        _lock_reserved.discard(_rk)
+                    self._release_cbr_lock_flag(_fac_lock, 'faculty',
+                                                'HC9: CBR instructor has no workload capacity left')
+                    chosen_fac = None
+                    _fac_lock = None
 
             # Final HC8 with Time/Days LOCKED on a night slot but Instructor
             # free: the only way to respect the night allowance is to pick an
@@ -4562,6 +4712,11 @@ class IntelligentScheduler:
                     same_spec = [f for f in faculty_list
                                  if (f.get('specializationname') or '').strip() in _taught_specs
                                  and _has_load_capacity(f, nominal_hrs)]
+                    if not same_spec:
+                        # Still nobody: any specialization-qualified instructor with
+                        # capacity (history is a preference, never a reason to overload).
+                        same_spec = [f for f in qualified_faculty
+                                     if _is_qualified(f) and _has_load_capacity(f, nominal_hrs)]
                     if same_spec:
                         taught_candidates, qualified_faculty = [], same_spec
                         pref_fnum = hist_fnum = wide_fnum = cross_fnum = None
@@ -4607,7 +4762,7 @@ class IntelligentScheduler:
                     if chosen_fac is None:
                         chosen_fac = random.choice(qualified_faculty)
             # #9: Track nominal hours committed within this schedule build
-            if nominal_hrs > 0:
+            if nominal_hrs > 0 and (chosen_fac['employeenumber'], sub['subjectcode']) not in _lock_reserved:
                 _sched_units[chosen_fac['employeenumber']] += nominal_hrs
 
             # ── Determine parts (lecture only / lab only / both) ──
@@ -4624,6 +4779,7 @@ class IntelligentScheduler:
             # Track the day chosen for the lecture part so the lab part
             # can be placed on the paired day (e.g. Wed lecture → Sat lab).
             _lec_day_chosen = None
+            _placed_parts = 0
 
             for (class_type, target_hrs, is_lab_part, units) in parts:
 
@@ -4654,6 +4810,8 @@ class IntelligentScheduler:
                 else:
                     req_type    = 'Lecture'
                     valid_rooms = list(rooms)
+                # Unlocked pools, kept for when a CBR-retained room/time must be released.
+                _base_blks, _base_rooms = list(valid_blks), list(valid_rooms)
 
                 # This part's regeneration lock, if any (from the Generate Schedule
                 # page's row/field checkboxes). Constrain the candidate pools below
@@ -4823,6 +4981,79 @@ class IntelligentScheduler:
                                     start_t, end_t, chosen_room, days_list = _s, _e, _r, _days
                                     break
 
+                # Phase 2b-2d: before any blind placement (post-RCA, D2-D4):
+                #   2b  a CBR-retained room/time that leaves no free slot is only a
+                #       preference -- release it and search the normal pools;
+                #   2c  institutionally valid (HC6) times beyond the standard blocks;
+                #   2d  another qualified instructor with workload capacity (only for
+                #       the subject's first part, so Lecture and Lab keep one instructor;
+                #       never when the instructor is user-locked).
+                # A user / merge-group lock is never released. Every candidate passes the
+                # same overlap / night checks as Phase 2.
+                _bdl = getattr(self, '_build_deadline', None)
+                if start_t is None and (_bdl is None or _wallclock.monotonic() < _bdl):
+                    _cbr_part = bool(_part_lock) and 'source_case' in _part_lock
+
+                    def _search_slot(fac, blks, rms):
+                        _alw = self._get_allowed_blocks_for_faculty(fac, blks)
+                        _ord = ([(a, b) for (a, b, k) in _alw if k == 'regular']
+                                + [(a, b) for (a, b, k) in _alw if k != 'regular'])
+                        _rms = list(rms)
+                        random.shuffle(_rms)
+                        for _s, _e in _ord:
+                            for _r in _rms:
+                                for _days in _candidate_days(_s, _e, _random=False):
+                                    if (not _has_overlap(fac['employeenumber'], _days, _s, _e, _r['roomid'])
+                                            and _night_fits(fac, _days, _s, _e)):
+                                        return _s, _e, _r, _days
+                        return None
+
+                    _found = None
+                    if _cbr_part and (_room_locked or _schedule_locked):
+                        _rel_room, _rel_sched = _room_locked, _schedule_locked
+                        if _rel_room:
+                            valid_rooms, _room_locked = list(_base_rooms), False
+                        if _rel_sched:
+                            valid_blks, _schedule_locked, _locked_days = list(_base_blks), False, None
+                        _found = _search_slot(chosen_fac, valid_blks, valid_rooms)
+                        if _found:
+                            if _rel_room:
+                                self._release_cbr_lock_flag(_part_lock, 'room',
+                                                            'no free slot with the retained room')
+                            if _rel_sched:
+                                self._release_cbr_lock_flag(_part_lock, 'schedule',
+                                                            'no free slot at the retained time')
+                    _time_free = not (_schedule_locked or _pin_time is not None)
+                    _ext_blks = (self._extended_blocks(valid_blks, sub['subjectcode'])
+                                 if _time_free else [])
+                    if not _found and _ext_blks:
+                        _found = _search_slot(chosen_fac, _ext_blks, valid_rooms)
+                    _user_fac = bool(_fac_lock) and 'source_case' not in _fac_lock
+                    if not _found and not _placed_parts and not _user_fac:
+                        _tp = (subject_taught_pool or {}).get(sub['subjectcode'].upper(), set())
+                        _alts = ([f for f in faculty_list if f['employeenumber'] in _tp]
+                                 + [f for f in faculty_list if f['employeenumber'] not in _tp
+                                    and _is_qualified(f)])
+                        _alts = [f for f in _alts if f['employeenumber'] != chosen_fac['employeenumber']
+                                 and _has_load_capacity(f, nominal_hrs)][:6]
+                        for _af in _alts:
+                            _found = (_search_slot(_af, valid_blks, valid_rooms)
+                                      or (_search_slot(_af, _ext_blks, valid_rooms) if _ext_blks else None))
+                            if _found:
+                                _old = chosen_fac['employeenumber']
+                                if nominal_hrs > 0:
+                                    if (_old, sub['subjectcode']) in _lock_reserved:
+                                        _lock_reserved.discard((_old, sub['subjectcode']))
+                                    _sched_units[_old] -= nominal_hrs
+                                    _sched_units[_af['employeenumber']] += nominal_hrs
+                                if _fac_lock:
+                                    self._release_cbr_lock_flag(_fac_lock, 'faculty',
+                                                                'no free slot for the retained instructor')
+                                chosen_fac = _af
+                                break
+                    if _found:
+                        start_t, end_t, chosen_room, days_list = _found
+
                 # Phase 3: last-resort blind fallback — only reachable when every
                 # possible (time, room, day) combination is already occupied.
                 if start_t is None:
@@ -4892,6 +5123,7 @@ class IntelligentScheduler:
 
                     '_lock': _part_lock,   # internal only — stripped before the API response
                 })
+                _placed_parts += 1
 
         self._repair_overlaps(
             individual, faculty_map,
@@ -5236,10 +5468,12 @@ class IntelligentScheduler:
         the winning individual against the pre-loaded published room/faculty occupancies.
 
         Repair strategy (in priority order):
-          1. Room conflict only   → try an alternative room of the same type
-          2. Faculty conflict     → try an alternative time/day that the faculty is free
-                                    OR try an alternative qualified faculty member
-          3. Both                 → try alternative room; if still conflicts, try alt faculty + room
+          1. Room conflict only   → try an alternative room of the same type at the same time
+          2. Otherwise / still    → _place_gene: another room at the same time, another
+                                    standard time, then an extended HC6-valid time; for a
+                                    faculty conflict also another qualified instructor with
+                                    capacity. A candidate is kept only when it adds no hard
+                                    violation (CSPValidator) and is clear of other sections.
 
         Debug lines prefixed with [REPAIR] are printed to the server console.
         """
@@ -5276,34 +5510,6 @@ class IntelligentScheduler:
                             return False
             return True
 
-        def _ind_fac_free(fid, days, st, et, exclude_idx):
-            for j, other in enumerate(individual):
-                if j == exclude_idx:
-                    continue
-                if other.get('faculty_id') != fid:
-                    continue
-                ost = other.get('start_time')
-                oet = other.get('end_time')
-                for oday in other.get('days_list', [other.get('day', '')]):
-                    for day in days:
-                        if oday == day and ost and oet and st < oet and et > ost:
-                            return False
-            return True
-
-        def _ind_sec_free(days, st, et, exclude_idx):
-            if self._reserved_hit(days, st, et):
-                return False
-            for j, other in enumerate(individual):
-                if j == exclude_idx:
-                    continue
-                ost = other.get('start_time')
-                oet = other.get('end_time')
-                for oday in other.get('days_list', [other.get('day', '')]):
-                    for day in days:
-                        if oday == day and ost and oet and st < oet and et > ost:
-                            return False
-            return True
-
         def _pub_conflict_desc(fid, rid, days, st, et):
             descs = []
             for day in days:
@@ -5314,51 +5520,6 @@ class IntelligentScheduler:
                     if st < pe and et > ps:
                         descs.append(f'Faculty {fid} occupied on {day} {ps}–{pe}')
             return '; '.join(descs) if descs else 'unknown conflict'
-
-        _day_pair_on = bool(self._hc_cfg.get('hc_day_pairing_enabled', 1))
-        _avail_days  = WEEKDAYS + (['Saturday'] if not self._nstp_force_sunday else [])
-
-        def _slot_triples_for(cls):
-            """All valid (days, start, end) triples for a class."""
-            is_lab  = cls.get('class_type') == 'Lab'
-            lh      = cls.get('lec_hours', 0)
-            labh    = cls.get('lab_hours', 0)
-            target  = labh if is_lab else (lh or 3)
-            is_nstp = any(cls.get('subject_code', '').upper().startswith(p)
-                          for p in SUNDAY_ALLOWED_PREFIXES)
-            if _day_pair_on and not is_lab and lh >= 3:
-                blks = get_blocks_for_hours(1.5) + get_blocks_for_hours(target, is_lab=False)
-            else:
-                blks = get_blocks_for_hours(target, is_lab=is_lab)
-            triples = []
-            if is_nstp and self._nstp_force_sunday:
-                for s, e in blks:
-                    triples.append((['Sunday'], s, e))
-            elif _day_pair_on and not is_lab and lh >= 3 and any(
-                    abs(duration_hours(s, e) - 1.5) < 0.1 for s, e in blks):
-                for s, e in blks:
-                    dur = duration_hours(s, e)
-                    _nm = self._meetings_needed(target, dur)
-                    if abs(dur - 1.5) < 0.1:
-                        for pair in self._builder_pairs:
-                            triples.append((list(pair), s, e))
-                    elif _nm and _nm > 1:
-                        triples += [(ds, s, e) for ds in self._multi_meeting_day_sets(_nm, _avail_days)]
-                    else:
-                        for d in _avail_days:
-                            triples.append(([d], s, e))
-            else:
-                # Multi-meeting part (lab 6/9/12/18h, lecture 4/5/6/12h) keeps meeting on
-                # hours/block distinct days; anything else is one meeting on one day.
-                for s, e in blks:
-                    _nm = self._meetings_needed(target, duration_hours(s, e))
-                    if _nm and _nm > 1:
-                        triples += [(ds, s, e) for ds in self._multi_meeting_day_sets(_nm, _avail_days)]
-                    else:
-                        for d in _avail_days:
-                            triples.append(([d], s, e))
-            random.shuffle(triples)
-            return triples
 
         for cls_idx, cls in enumerate(individual):
             fid   = cls.get('faculty_id')
@@ -5425,53 +5586,449 @@ class IntelligentScheduler:
                         fixed = True
                         break
 
-            # ── Strategy 2: try alternative time/day for the same faculty ──
-            if not fixed and fac_conflict:
-                rtype = cls.get('room_type', '')
-                alt_rooms = [r for r in rooms if (not rtype or r.get('roomtype') == rtype)] or list(rooms)
-                # Days keeping the subject's Lecture + Lab on a valid pair first (HC7).
-                _triples = _slot_triples_for(cls)
-                _pin = schedule_pin(_lock)   # separate Day / Time lock: keep that half
-                if _pin[1] is not None:
-                    _triples = [t for t in _triples if fits_schedule_pin(_pin, *t)] \
-                        or ([(list(_pin[0] or days), _pin[1][0], _pin[1][1])])
-                elif _pin[0] is not None:
-                    _triples = [(list(_pin[0]), s, e) for (_d, s, e) in _triples
-                                if len(_d) == len(_pin[0])]
-                _triples = ([t for t in _triples if self._subject_pair_ok(individual, cls_idx, t[0])]
-                            + [t for t in _triples if not self._subject_pair_ok(individual, cls_idx, t[0])])
-                for new_days, new_s, new_e in _triples:
-                    if not _pub_fac_free(fid, new_days, new_s, new_e):
-                        continue  # faculty still busy at new time
-                    if not _ind_fac_free(fid, new_days, new_s, new_e, cls_idx):
-                        continue  # intra-individual faculty clash
-                    if not _ind_sec_free(new_days, new_s, new_e, cls_idx):
-                        continue  # intra-individual section clash
-                    # Find a room free at the new time
-                    random.shuffle(alt_rooms)
-                    for alt_r in alt_rooms:
-                        alt_rid = alt_r['roomid']
-                        if (_pub_room_free(alt_rid, new_days, new_s, new_e)
-                                and _ind_room_free(alt_rid, new_days, new_s, new_e, cls_idx)):
-                            print(f'[REPAIR]   Fixed {scode}: time {st}–{et} {days}→{new_s}–{new_e} {new_days}, room→{alt_r["roomname"]}')
-                            cls['start_time'] = new_s
-                            cls['end_time']   = new_e
-                            cls['days_list']  = list(new_days)
-                            cls['day']        = new_days[0]
-                            cls['days']       = '/'.join(d[:3].upper() for d in new_days)
-                            cls['time']       = f"{format_time_12h(new_s)} – {format_time_12h(new_e)}"
-                            cls['room_id']    = alt_rid
-                            cls['room']       = alt_r['roomname']
-                            fixed = True
-                            break
-                    if fixed:
-                        break
+            # ── Strategy 2 (post-RCA): another time / room / instructor ──
+            # For a room-only conflict too (it used to try other rooms at the SAME time
+            # only). Every candidate keeps the part's hours and the HC7 day pair and is
+            # accepted only when it adds NO hard violation (CSPValidator: HC1-HC9,
+            # HC13, ...) -- the old search skipped HC7/HC8/HC9/windows/hours and ran
+            # after the last validation. Standard times first, then the extended
+            # institutionally valid (HC6) times; for a faculty conflict, then another
+            # qualified instructor with workload capacity.
+            if not fixed:
+                _ctx = self._repair_ctx(faculty_map=faculty_map, rooms=rooms,
+                                        published_room_slots=published_room_slots,
+                                        published_faculty_slots=published_faculty_slots,
+                                        locked_parts=locked_parts)
+                _fids = None
+                if fac_conflict and not _user_flags.get('faculty'):
+                    _fids = [fid] + [f['employeenumber'] for f in
+                                     self._alt_faculty(individual, cls, _ctx, exclude={fid})][:6]
+                _before = (cls.get('start_time'), cls.get('end_time'), list(cls.get('days_list') or []),
+                           cls.get('room_id'), cls.get('faculty_id'))
+                if self._place_gene(individual, cls, _ctx, faculty_ids=_fids,
+                                    reason=f'cross-section conflict: {conflict_desc}'):
+                    fixed = True
+                    print(f"[REPAIR]   Fixed {scode}: {_before[0]}–{_before[1]} {_before[2]} room {_before[3]} "
+                          f"fac {_before[4]} → {cls.get('start_time')}–{cls.get('end_time')} "
+                          f"{cls.get('days_list')} room {cls.get('room_id')} fac {cls.get('faculty_id')}")
 
             if not fixed:
                 print(f'[REPAIR]   UNRESOLVED {scode}: no conflict-free slot found — '
                       f'faculty {fid} or room space exhausted by published schedules.')
 
         return individual
+
+    # ── Constraint-aware repair (post-RCA corrections, December 2026) ───────────
+    # Every change these helpers make to a gene must (1) keep the class free of this
+    # section's other classes and of other sections' bookings (shared rooms by their
+    # section limit, shared_rooms.blocking) and (2) add NO hard violation according to
+    # the CSPValidator itself, cross-section load included. Otherwise the change is
+    # undone. Explicit user / merge-group locks are never changed; a CBR-retained
+    # value that has to change is released (_release_cbr_lock_flag), so no later pass
+    # puts it back. `ctx` carries one run's data (see _repair_ctx).
+
+    _TIME_FIELDS = ('start_time', 'end_time', 'days_list', 'day', 'time', 'days', 'duration_hrs')
+    _ROOM_FIELDS = ('room_id', 'room', 'room_type')
+    _FAC_FIELDS = ('faculty_id', 'instructor')
+
+    def _repair_ctx(self, faculty_map=None, rooms=None, published_room_slots=None,
+                    published_faculty_slots=None, locked_parts=None, **extra) -> dict:
+        """This run's repair context: generate_draft's (self._run_ctx) when set, with
+        any explicitly passed values taking precedence (direct callers / tests)."""
+        ctx = dict(getattr(self, '_run_ctx', None) or {})
+        for k, v in (('faculty_map', faculty_map), ('rooms', rooms),
+                     ('prs', published_room_slots), ('pfs', published_faculty_slots),
+                     ('locked_parts', locked_parts)):
+            if v is not None:
+                ctx[k] = v
+        ctx.update({k: v for k, v in extra.items() if v is not None})
+        for k, default in (('faculty_map', {}), ('rooms', []), ('prs', {}), ('pfs', {}),
+                           ('locked_parts', {}), ('faculty_list', []), ('taught_pool', {})):
+            ctx.setdefault(k, default)
+        return ctx
+
+    @staticmethod
+    def _out_of_time(ctx) -> bool:
+        dl = ctx.get('deadline')
+        return dl is not None and _wallclock.monotonic() > dl
+
+    def _hard_now(self, individual, ctx) -> list:
+        """Hard violations of the whole schedule (CSPValidator, cross-section load)."""
+        return [v for v in self.csp.validate(individual, ctx['faculty_map'],
+                                             existing_load=ctx.get('existing_load'),
+                                             rooms_by_id=ctx.get('rooms_by_id'))
+                if v.get('severity') != 'warning']
+
+    @staticmethod
+    def _vkey(v) -> tuple:
+        return (v.get('rule'), (v.get('subject') or '').upper(), str(v.get('faculty_id') or ''))
+
+    def _vkeys(self, violations) -> Counter:
+        return Counter(self._vkey(v) for v in violations)
+
+    def _slot_clear(self, individual, gene, fid, rid, days, s, e, ctx) -> bool:
+        """`gene` at days s-e with instructor fid in room rid: no other class of this
+        section at that time (one section never has two classes at once, so this also
+        covers this schedule's rooms and instructors), no Bridging reservation, and no
+        booking of another section for the room (shared rooms: only when full) or the
+        instructor."""
+        if s is None or e is None or not days or self._reserved_hit(days, s, e):
+            return False
+        for other in individual:
+            if other is gene or other.get('start_time') is None or not other.get('days_list'):
+                continue
+            if any(d in other['days_list'] for d in days) and \
+                    CSPValidator._times_overlap(s, e, other['start_time'], other['end_time']):
+                return False
+        for d in days:
+            if rid is not None and any(
+                    CSPValidator._times_overlap(s, e, ps, pe)
+                    for (ps, pe) in shared_rooms.blocking(ctx['prs'].get((rid, d), []), s, e)):
+                return False
+            if fid and any(CSPValidator._times_overlap(s, e, ps, pe)
+                           for (ps, pe) in ctx['pfs'].get((fid, d), [])):
+                return False
+        return True
+
+    def _room_pool(self, gene, ctx) -> list:
+        """Rooms to try for a gene: its current room, rooms of the current room's type,
+        then the builder's pool for the part (HC13: Laboratory rooms for a lab part)."""
+        rooms = list(ctx['rooms'])
+        is_lab = gene.get('class_type') == 'Lab'
+        if is_lab and self._enforce_lab_rooms:
+            pool = [r for r in rooms if is_laboratory_room_type(r.get('roomtype'))] or rooms
+        elif not is_lab:
+            pool = [r for r in rooms if r.get('roomtype') == 'Lecture'] or rooms
+        else:
+            pool = rooms
+        cur = gene.get('room_id')
+        cur_type = next((r.get('roomtype') for r in rooms if r['roomid'] == cur), None)
+        first = [r for r in rooms if r['roomid'] == cur]
+        same = [r for r in rooms if cur_type and r.get('roomtype') == cur_type and r['roomid'] != cur]
+        random.shuffle(same)
+        rest = list(pool)
+        random.shuffle(rest)
+        out, seen = [], set()
+        for r in first + same + rest:
+            if r['roomid'] not in seen:
+                seen.add(r['roomid'])
+                out.append(r)
+        return out
+
+    def _part_slots(self, individual, gene, fac, ctx, extended=False) -> list:
+        """(days, start, end) candidates for one class part that keep its required
+        hours exactly (block length x meetings), keep the subject's Lecture + Lab on a
+        configured day pair (HC7, when on), use the restricted day for NSTP/OU (when
+        that rule is on), and list the instructor's allowed windows first. Standard
+        blocks, or (extended=True) the extra institutionally valid HC6 times."""
+        code = gene.get('subject_code') or ''
+        is_lab = gene.get('class_type') == 'Lab'
+        lh, labh = float(gene.get('lec_hours') or 0), float(gene.get('lab_hours') or 0)
+        target = labh if is_lab else (lh or 3)
+        if not target:
+            return []
+        is_nstp = any(code.upper().startswith(p) for p in SUNDAY_ALLOWED_PREFIXES)
+        one_day = is_nstp and self._nstp_force_sunday
+        pair_on = bool(self._hc_cfg.get('hc_day_pairing_enabled', 1))
+        if pair_on and not is_lab and lh >= 3 and not one_day:
+            blks = get_blocks_for_hours(1.5) + get_blocks_for_hours(target, is_lab=False)
+        else:
+            blks = get_blocks_for_hours(target, is_lab=is_lab)
+        if extended:
+            blks = self._extended_blocks(blks, code)
+        if fac:
+            alw = self._get_allowed_blocks_for_faculty(fac, blks)
+            reg = [(a, b) for (a, b, k) in alw if k == 'regular']
+            oth = [(a, b) for (a, b, k) in alw if k != 'regular']
+            random.shuffle(reg)
+            random.shuffle(oth)
+            blks = reg + oth
+        if one_day:
+            pool = ['Sunday']
+        elif self._nstp_force_sunday:
+            pool = [d for d in ALL_DAYS if d not in self._weekend_day_scope]
+        else:
+            pool = WEEKDAYS + ['Saturday']
+        idx = next((i for i, g in enumerate(individual) if g is gene), None)
+        # A user's separate Day / Time lock keeps that half of the slot.
+        _entry = (ctx.get('locked_parts') or {}).get(
+            (gene.get('subject_code'), gene.get('class_type'), gene.get('course')))
+        pin = schedule_pin(_entry) if _entry and 'source_case' not in _entry else (None, None)
+        out = []
+        for s, e in blks:
+            n = self._meetings_needed(target, duration_hours(s, e))
+            if not n or n > len(pool):
+                continue
+            sets = [[d] for d in pool] if n == 1 else self._multi_meeting_day_sets(n, pool)
+            for ds in sets:
+                if idx is not None and pair_on and not self._subject_pair_ok(individual, idx, ds):
+                    continue
+                if not fits_schedule_pin(pin, ds, s, e):
+                    continue
+                out.append((list(ds), s, e))
+        return out
+
+    def _set_slot(self, gene, days, s, e):
+        gene['start_time'], gene['end_time'] = s, e
+        gene['days_list'] = list(days)
+        gene['day'] = days[0]
+        gene['days'] = '/'.join(d[:3].upper() for d in days)
+        gene['time'] = f"{format_time_12h(s)} – {format_time_12h(e)}"
+        gene['duration_hrs'] = round(duration_hours(s, e) * len(days), 2)
+
+    def _alt_faculty(self, individual, gene, ctx, exclude=()) -> list:
+        """Qualified, active instructors who could take `gene`: those who have taught the
+        subject first (history is a preference), then any specialization-qualified
+        instructor; only those with workload capacity left (HC9 shared TS pool) for this
+        schedule's hours plus this class."""
+        code = (gene.get('subject_code') or '').upper()
+        hrs = float(gene.get('duration_hrs') or 0) or float(gene.get('lec_hours') or 0) + \
+            float(gene.get('lab_hours') or 0)
+        taught = (ctx.get('taught_pool') or {}).get(code, set())
+        el = ctx.get('existing_load') or {}
+
+        def _qualified(f):
+            spec = (f.get('specializationname') or '').strip()
+            return not spec or _spec_matches_subject(spec, code)
+
+        def _capacity(f):
+            fid = f['employeenumber']
+            planned = sum(float(g.get('duration_hrs') or 0) for g in individual
+                          if g is not gene and g.get('faculty_id') == fid)
+            return load_capacity_ok(f, el.get(fid), planned + hrs)
+
+        flist = [f for f in ctx.get('faculty_list') or [] if f['employeenumber'] not in exclude]
+        first = [f for f in flist if f['employeenumber'] in taught and _capacity(f)]
+        second = [f for f in flist if f['employeenumber'] not in taught and _qualified(f) and _capacity(f)]
+        random.shuffle(first)
+        random.shuffle(second)
+        return first + second
+
+    def _place_gene(self, individual, gene, ctx, *, change_time=True, change_room=True,
+                    faculty_ids=None, before=None, max_checks=80, reason='repair') -> bool:
+        """Give `gene` a slot that is clear (_slot_clear) and adds no hard violation.
+        Tries, for each instructor in faculty_ids (default: the current one): the current
+        time with any room, then the standard times, then the extended (HC6-valid) times.
+        Keeps the first acceptable change and releases the CBR retention of every
+        attribute it changed; otherwise restores the gene. Returns True on success."""
+        if gene.get('_group_set') or self._out_of_time(ctx):
+            return False
+        uf = self._user_lock_flags(gene, ctx['locked_parts'])
+        if uf.get('schedule') or uf.get('day') or uf.get('time'):
+            change_time = False
+        if uf.get('room'):
+            change_room = False
+        if uf.get('faculty') or faculty_ids is None:
+            faculty_ids = [gene.get('faculty_id')]
+        faculty_ids = [f for f in faculty_ids if f]
+        if not faculty_ids:
+            return False
+        saved = {k: (list(gene[k]) if isinstance(gene.get(k), list) else gene.get(k))
+                 for k in self._TIME_FIELDS + self._ROOM_FIELDS + self._FAC_FIELDS}
+        if before is None:
+            before = self._vkeys(self._hard_now(individual, ctx))
+        cur_days = gene.get('days_list') or ([gene['day']] if gene.get('day') else [])
+        cur_slot = ((list(cur_days), gene['start_time'], gene['end_time'])
+                    if cur_days and gene.get('start_time') is not None and gene.get('end_time') is not None
+                    else None)
+        checks = 0
+        fmap = ctx['faculty_map']
+        for fid in faculty_ids:
+            fac = fmap.get(fid)
+            slots = [cur_slot] if cur_slot else []
+            if change_time:
+                slots += self._part_slots(individual, gene, fac, ctx)
+                slots += self._part_slots(individual, gene, fac, ctx, extended=True)
+            seen = set()
+            for slot in slots:
+                days, s, e = slot
+                sk = (tuple(days), s, e)
+                if sk in seen:
+                    continue
+                seen.add(sk)
+                if not self._slot_clear(individual, gene, fid, None, days, s, e, ctx):
+                    continue
+                rooms = (self._room_pool(gene, ctx) if change_room
+                         else [r for r in ctx['rooms'] if r['roomid'] == saved['room_id']]
+                         or ([{'roomid': saved['room_id'], 'roomname': saved['room'],
+                               'roomtype': saved['room_type']}] if saved['room_id'] is not None else []))
+                tried = 0
+                for r in rooms:
+                    if not self._slot_clear(individual, gene, fid, r['roomid'], days, s, e, ctx):
+                        continue
+                    self._set_slot(gene, days, s, e)
+                    gene['room_id'], gene['room'] = r['roomid'], r.get('roomname')
+                    gene['room_type'] = r.get('roomtype', '')
+                    gene['faculty_id'] = fid
+                    gene['instructor'] = (fmap.get(fid) or {}).get('fullname', saved['instructor'])
+                    after = self._hard_now(individual, ctx)
+                    checks += 1
+                    if not (self._vkeys(after) - before):
+                        lock = ctx['locked_parts'].get(
+                            (gene.get('subject_code'), gene.get('class_type'), gene.get('course')))
+                        why = f'{reason} (no hard violation added)'
+                        if gene['faculty_id'] != saved['faculty_id']:
+                            self._release_cbr_lock_flag(lock, 'faculty', why)
+                        if gene['room_id'] != saved['room_id']:
+                            self._release_cbr_lock_flag(lock, 'room', why)
+                        if (s, e, sorted(days)) != (saved['start_time'], saved['end_time'],
+                                                    sorted(saved['days_list'] or [])):
+                            self._release_cbr_lock_flag(lock, 'schedule', why)
+                        return True
+                    gene.update({k: (list(v) if isinstance(v, list) else v) for k, v in saved.items()})
+                    tried += 1
+                    if tried >= 2 or checks >= max_checks or self._out_of_time(ctx):
+                        break
+                if checks >= max_checks or self._out_of_time(ctx):
+                    break
+            if checks >= max_checks or self._out_of_time(ctx):
+                break
+        gene.update({k: (list(v) if isinstance(v, list) else v) for k, v in saved.items()})
+        return False
+
+    def _resolve_load_violations(self, individual, ctx) -> int:
+        """HC9 / HC2 (a faculty member over the shared TS pool) names no single subject,
+        so it was never repaired. Move that instructor's unlocked classes, one at a time,
+        to a qualified instructor with capacity (same slot first, else another slot),
+        keeping only moves that add no hard violation. Returns the moves made."""
+        moved = 0
+        for _round in range(12):
+            if self._out_of_time(ctx):
+                break
+            hard = self._hard_now(individual, ctx)
+            loads = [v for v in hard if v.get('rule') in ('HC9', 'HC2') and v.get('faculty_id')]
+            if not loads:
+                break
+            before = self._vkeys(hard)
+            progress = False
+            for v in loads:
+                fid = v['faculty_id']
+                genes = [g for g in individual if g.get('faculty_id') == fid and not g.get('_group_set')
+                         and not self._user_lock_flags(g, ctx['locked_parts']).get('faculty')]
+                genes.sort(key=lambda g: float(g.get('duration_hrs') or 0))
+                for g in genes:
+                    alts = [f['employeenumber'] for f in self._alt_faculty(individual, g, ctx, exclude={fid})][:8]
+                    if alts and self._place_gene(individual, g, ctx, faculty_ids=alts, before=before,
+                                                 max_checks=60, reason=f"{v.get('rule')}: instructor over load"):
+                        moved += 1
+                        progress = True
+                        break
+                if progress:
+                    break
+            if not progress:
+                break
+        return moved
+
+    def _refill_incomplete(self, individual, ctx) -> int:
+        """Completeness repair after the strips: give every incomplete class the missing
+        room / time / instructor with the same full checks as _place_gene (nothing a
+        user locked is changed). Returns the number of classes made complete."""
+        filled = 0
+        for gene, missing in self._find_incomplete_genes(individual):
+            if self._out_of_time(ctx):
+                break
+            if gene.get('_group_set'):
+                continue
+            uf = self._user_lock_flags(gene, ctx['locked_parts'])
+            if any(uf.get(m) for m in missing) or ('schedule' in missing and (uf.get('day') or uf.get('time'))):
+                continue
+            fids = None
+            if 'faculty' in missing:
+                fids = [f['employeenumber'] for f in self._alt_faculty(individual, gene, ctx)][:8]
+                if not fids:
+                    continue
+            if self._place_gene(individual, gene, ctx, faculty_ids=fids, change_time=True,
+                                change_room=True, reason='completeness repair'):
+                filled += 1
+        return filled
+
+    def _degrade_hard(self, schedule, hard_violations, locked_parts):
+        """Partial-generation degrade (architecture spec section 6), shared by the first
+        pass and the final re-validation: strip the ONE component a subject-specific
+        hard violation implicates; a user-locked component is reported, never stripped;
+        a violation naming no single subject stays an unresolved violation.
+        Returns (unresolved, locked)."""
+        unresolved, locked = [], []
+        for v in hard_violations:
+            if v.get('rule') == 'HC16':
+                locked.append(v)
+                continue
+            flag = self._CBR_RULE_TO_FLAG.get(v.get('rule'))
+            subj_field = (v.get('subject') or '').strip()
+            _vfid = v.get('faculty_id')
+            if _vfid and flag == 'faculty':
+                _fac_genes = [g for g in schedule if g.get('faculty_id') == _vfid]
+                _user_locked = [g for g in _fac_genes
+                                if self._user_lock_flags(g, locked_parts).get('faculty')]
+                if _user_locked:
+                    for g in _fac_genes:
+                        if g not in _user_locked:
+                            self._strip_component(g, 'faculty', f"{v.get('rule')}: {v.get('detail', '')}")
+                    locked.append(v)
+                    continue
+            if not flag or not subj_field or subj_field.lower() == 'multiple':
+                unresolved.append(v)
+                continue
+            reason = f"{v.get('rule')}: {v.get('detail', '')}"
+            matched = kept_locked = False
+            for gene in schedule:
+                code = (gene.get('subject_code') or '').upper()
+                if code and code in subj_field.upper():
+                    if self._user_lock_flags(gene, locked_parts).get(flag):
+                        kept_locked = True
+                        continue
+                    self._strip_component(gene, flag, reason)
+                    matched = True
+            if kept_locked:
+                locked.append(v)
+            elif not matched:
+                unresolved.append(v)
+        return unresolved, locked
+
+    def _cross_section_scan(self, schedule, ctx, locked_reports, repair=True):
+        """Final check of every class against other sections' bookings. Shared rooms
+        follow their section limit (shared_rooms.blocking), exactly like every other room
+        check. A real conflict is repaired first (another room / time / instructor via
+        _place_gene); only if that fails is the component stripped. User-locked
+        components are reported, never changed."""
+        prs, pfs = ctx['prs'], ctx['pfs']
+        for cls in schedule:
+            rid, fid = cls.get('room_id'), cls.get('faculty_id')
+            days = cls.get('days_list') or ([cls['day']] if cls.get('day') else [])
+            st, et = cls.get('start_time'), cls.get('end_time')
+            if not (st and et and days):
+                continue
+            _ulock = self._user_lock_flags(cls, ctx['locked_parts'])
+            room_hit = next(((d, ps, pe) for d in days
+                             for (ps, pe) in shared_rooms.blocking(prs.get((rid, d), []), st, et)
+                             if st < pe and et > ps), None) if rid is not None else None
+            if room_hit:
+                d, ps, pe = room_hit
+                _why = f'Room conflict with an existing Published/Draft session on {d} {ps}–{pe}'
+                if _ulock.get('room') or _ulock.get('schedule'):
+                    locked_reports.append({'rule': 'HC11', 'type': RULE_LABELS.get('HC11', 'HC11'),
+                                           'subject': cls.get('subject_code'), 'detail': _why,
+                                           'affected_components': ['room']})
+                elif not (repair and self._place_gene(schedule, cls, ctx, reason=_why)):
+                    self._strip_component(cls, 'room', _why)
+            rid, fid = cls.get('room_id'), cls.get('faculty_id')
+            days = cls.get('days_list') or ([cls['day']] if cls.get('day') else [])
+            st, et = cls.get('start_time'), cls.get('end_time')
+            if not (st and et and days) or not fid:
+                continue
+            fac_hit = next(((d, ps, pe) for d in days for (ps, pe) in pfs.get((fid, d), [])
+                            if st < pe and et > ps), None)
+            if fac_hit:
+                d, ps, pe = fac_hit
+                _why = f'Faculty conflict with an existing Published/Draft session on {d} {ps}–{pe}'
+                if _ulock.get('faculty') or _ulock.get('schedule'):
+                    locked_reports.append({'rule': 'HC10', 'type': RULE_LABELS.get('HC10', 'HC10'),
+                                           'subject': cls.get('subject_code'), 'detail': _why,
+                                           'affected_components': ['faculty']})
+                    continue
+                alts = [fid] + [f['employeenumber'] for f in self._alt_faculty(schedule, cls, ctx, exclude={fid})][:6]
+                if not (repair and self._place_gene(schedule, cls, ctx, faculty_ids=alts, reason=_why)):
+                    self._strip_component(cls, 'faculty', _why)
 
     # ── Completeness gate ───────────────────────────────────────
     # Section A: a required session is never a valid final result unless
@@ -6326,6 +6883,17 @@ class IntelligentScheduler:
                 if len(_nd) > _allow:
                     child[idx] = orig_gene
 
+        # HC9 (shared TS pool): revert a faculty mutation that gives the gene to an
+        # instructor with no workload capacity left for this schedule's hours
+        # (other sections' load from this run's existing_load).
+        if child[idx] is gene and mutation_type == 'faculty':
+            _el = getattr(self, '_gen_existing_load', None)
+            if _el is not None and _new_fid in faculty_map:
+                _hrs = sum(float(g.get('duration_hrs') or 0) for g in child
+                           if g.get('faculty_id') == _new_fid)
+                if not load_capacity_ok(faculty_map[_new_fid], _el.get(_new_fid), _hrs):
+                    child[idx] = orig_gene
+
         # HC7 (subject as a whole): revert a mutation (time → day re-sync, faculty,
         # day) that split the subject's Lecture and Lab onto two unpaired days —
         # unless it was already unpaired, so the GA can still move it out of that.
@@ -6572,10 +7140,17 @@ class IntelligentScheduler:
                 out.append(clone)
         return out
 
+    @_resets_run_state
     def generate_draft(self, program, year_level, term, curriculum,
                        use_historical=False, acad_year_id: str = '',
                        locked_sessions=None, seed: int = None, section_id: int = None,
                        curriculum_mode: str = 'regular'):
+        _t0 = _wallclock.monotonic()
+        self._run_ctx = None            # post-GA repair context (set after the GA)
+        # The builder's extra searches (Phase 2b-2d) stop after this point so one
+        # generation stays inside the 60 s per-section budget (D6).
+        self._build_deadline = _t0 + 40
+        self._gen_existing_load = None  # other sections' load for _mutate's HC9 check
         try:
             # Optional, for reproducible A/B comparisons (e.g. the CBR diagnostics
             # script) — production callers never pass this, so behavior is unchanged
@@ -6913,6 +7488,8 @@ class IntelligentScheduler:
                 published_room_slots=published_room_slots,
                 published_faculty_slots=published_faculty_slots,
             )
+            self._cbr_trace_ref = cbr_trace
+            self._gen_existing_load = existing_load
             # Explicit user row-locks (locked_sessions) always win over a CBR-derived
             # lock on the same gene (Section 3/28: manual editing behavior unchanged).
             user_locked_parts = locked_parts
@@ -7081,6 +7658,25 @@ class IntelligentScheduler:
                 best_schedule_global = self._finalize_group_genes(
                     best_schedule_global, _group_plan, locked_parts)
 
+            # Post-GA repair context (post-RCA corrections). The repair searches stop at
+            # REPAIR_DEADLINE_S after the start of this generation (60 s per section is
+            # the budget; the final validation below always runs).
+            REPAIR_DEADLINE_S = 50
+            self._run_ctx = self._repair_ctx(
+                faculty_map=faculty_map, rooms=rooms,
+                published_room_slots=published_room_slots,
+                published_faculty_slots=published_faculty_slots,
+                locked_parts=locked_parts, faculty_list=faculty_list,
+                existing_load=existing_load, rooms_by_id=rooms_by_id,
+                taught_pool=subject_taught_pool, deadline=_t0 + REPAIR_DEADLINE_S)
+            # Cross-section repair BEFORE the final validation (it used to run after it,
+            # unvalidated): every move it makes is now checked by the validator itself.
+            if published_room_slots or published_faculty_slots:
+                best_schedule_global = self._repair_cross_conflicts(
+                    best_schedule_global, rooms, published_room_slots, published_faculty_slots,
+                    faculty_map=faculty_map, locked_parts=locked_parts)
+                self._reapply_locks(best_schedule_global, locked_parts)
+
             # ── Final validation ──────────────────────────────────────
             # Pass existing_load so HC9 counts cross-section units — matching what
             # the Manual Editor shows as the faculty's total teaching load.
@@ -7155,70 +7751,28 @@ class IntelligentScheduler:
                         rooms_by_id=rooms_by_id
                     )
                     hard_violations = [v for v in final_violations if v.get('severity') != 'warning']
+            # HC9 / HC2 (instructor over the shared TS pool) names no single subject, so
+            # it cannot be stripped and used to fail the whole result: move that
+            # instructor's unlocked classes to qualified instructors with capacity.
+            if any(v.get('rule') in ('HC9', 'HC2') for v in hard_violations):
+                if self._resolve_load_violations(best_schedule_global, self._run_ctx):
+                    final_violations = self.csp.validate(
+                        best_schedule_global, faculty_map, existing_load=existing_load,
+                        rooms_by_id=rooms_by_id
+                    )
+                    hard_violations = [v for v in final_violations if v.get('severity') != 'warning']
             advisory_violations = [v for v in final_violations if v.get('severity') == 'warning']
 
             # ── Partial-generation degrade (architecture spec section 6) ───────────
-            # A hard violation that survives the CBR-release + repair pass above no
-            # longer fails the WHOLE generation. For every violation that names a
-            # specific subject, strip just the ONE component _CBR_RULE_TO_FLAG says
-            # is responsible from that subject's gene(s), tagging it 'incomplete'
-            # with the exact rule + reason (_strip_component) — every other gene,
-            # and every other component of THIS gene, is untouched and stays valid.
-            # A violation with no identifiable single subject (e.g. an aggregate
-            # HC7/HC9 'multiple'-faculty-load violation) can't be safely narrowed to
-            # one gene, so it is left as a genuine unresolved hard violation —
-            # final classification below correctly reports that as INVALID_RESULT
-            # instead of silently discarding or hiding it.
-            unresolved_hard_violations = []
-            # Hard violations on a component the user explicitly locked: kept as
-            # reported conflicts (see the loop below), never stripped.
-            locked_hard_violations = []
-            for v in hard_violations:
-                if v.get('rule') == 'HC16':
-                    # A merged-class consistency finding is reported, never stripped:
-                    # the group configuration (or the user's lock) is authoritative.
-                    locked_hard_violations.append(v)
-                    continue
-                flag       = self._CBR_RULE_TO_FLAG.get(v.get('rule'))
-                subj_field = (v.get('subject') or '').strip()
-                # Re-generate Selected: an aggregate faculty-load violation (HC9,
-                # subject 'multiple') involving a faculty the user locked is
-                # narrowed by faculty instead of rejecting the whole result. Load
-                # coming only from locked assignments is reported, never changed;
-                # an unlocked gene that was given this overloaded faculty has
-                # its faculty cleared (so its row is reported as not regenerable).
-                _vfid = v.get('faculty_id')
-                if _vfid and flag == 'faculty':
-                    _fac_genes = [g for g in best_schedule_global if g.get('faculty_id') == _vfid]
-                    _user_locked = [g for g in _fac_genes
-                                    if self._user_lock_flags(g, locked_parts).get('faculty')]
-                    if _user_locked:
-                        for g in _fac_genes:
-                            if g not in _user_locked:
-                                self._strip_component(g, 'faculty', f"{v.get('rule')}: {v.get('detail', '')}")
-                        locked_hard_violations.append(v)
-                        continue
-                if not flag or not subj_field or subj_field.lower() == 'multiple':
-                    unresolved_hard_violations.append(v)
-                    continue
-                reason  = f"{v.get('rule')}: {v.get('detail', '')}"
-                matched = False
-                kept_locked = False
-                for gene in best_schedule_global:
-                    code = (gene.get('subject_code') or '').upper()
-                    if code and code in subj_field.upper():
-                        # A component the user locked (or any component of an
-                        # unselected row) is never stripped: the conflict is
-                        # reported instead of silently changing a locked value.
-                        if self._user_lock_flags(gene, locked_parts).get(flag):
-                            kept_locked = True
-                            continue
-                        self._strip_component(gene, flag, reason)
-                        matched = True
-                if kept_locked:
-                    locked_hard_violations.append(v)
-                elif not matched:
-                    unresolved_hard_violations.append(v)
+            # A hard violation that survives the CBR-release + repair passes above no
+            # longer fails the WHOLE generation: the ONE component _CBR_RULE_TO_FLAG
+            # says is responsible is stripped from that subject's gene(s) (see
+            # _degrade_hard); a violation naming no single subject stays unresolved
+            # (INVALID_RESULT); a user-locked component is reported, never stripped.
+            unresolved_hard_violations, locked_hard_violations = self._degrade_hard(
+                best_schedule_global, hard_violations, locked_parts)
+            # Refill what was stripped, with the same full checks (post-RCA).
+            self._refill_incomplete(best_schedule_global, self._run_ctx)
             # Advisory warnings (HC_SPEC) don't block generation — they're returned so
             # the UI can display informational notices without preventing publishing.
 
@@ -7244,50 +7798,14 @@ class IntelligentScheduler:
             self._reapply_locks(best_schedule_global, locked_parts)
 
             # ── Final cross-section validation ────────────────────────────────────
-            # Scan the repaired schedule against published/draft slots. As with the
-            # hard-violation pass above (architecture spec section 6), a conflict
-            # that survives repair no longer fails the whole generation — the
-            # specific offending component (room or faculty) is stripped from that
-            # one gene and tagged incomplete instead.
+            # Every class against other sections' bookings, shared rooms by their
+            # section limit (the old scan treated any overlap in PUP GYM / LQ-QUAD as a
+            # conflict and stripped legal placements). A real conflict is repaired
+            # first; only then is the component stripped (see _cross_section_scan).
+            # Then refill whatever is still incomplete, with the same full checks.
             if published_room_slots or published_faculty_slots:
-                for cls in best_schedule_global:
-                    rid  = cls.get('room_id')
-                    fid  = cls.get('faculty_id')
-                    days = cls.get('days_list') or [cls.get('day', '')]
-                    st   = cls.get('start_time')
-                    et   = cls.get('end_time')
-                    if not (st and et and days):
-                        continue
-                    _ulock = self._user_lock_flags(cls, locked_parts)
-                    for d in days:
-                        # (id, day) keyed — direct lookup, no day scan
-                        for (ps, pe) in (published_room_slots or {}).get((rid, d), []):
-                            if st < pe and et > ps:
-                                _why = (f'Room conflict with an existing Published/Draft '
-                                        f'session on {d} {ps}–{pe}')
-                                if _ulock.get('room') or _ulock.get('schedule'):
-                                    # Locked by the user: report, never strip.
-                                    locked_hard_violations.append({
-                                        'rule': 'HC11', 'type': RULE_LABELS.get('HC11', 'HC11'),
-                                        'subject': cls.get('subject_code'), 'detail': _why,
-                                        'affected_components': ['room'],
-                                    })
-                                else:
-                                    self._strip_component(cls, 'room', _why)
-                                break
-                        for (ps, pe) in (published_faculty_slots or {}).get((fid, d), []):
-                            if st < pe and et > ps:
-                                _why = (f'Faculty conflict with an existing Published/Draft '
-                                        f'session on {d} {ps}–{pe}')
-                                if _ulock.get('faculty') or _ulock.get('schedule'):
-                                    locked_hard_violations.append({
-                                        'rule': 'HC10', 'type': RULE_LABELS.get('HC10', 'HC10'),
-                                        'subject': cls.get('subject_code'), 'detail': _why,
-                                        'affected_components': ['faculty'],
-                                    })
-                                else:
-                                    self._strip_component(cls, 'faculty', _why)
-                                break
+                self._cross_section_scan(best_schedule_global, self._run_ctx, locked_hard_violations)
+            self._refill_incomplete(best_schedule_global, self._run_ctx)
             # ──────────────────────────────────────────────────────────────────────
 
             # Re-generate Selected: locked fields (and unselected rows) must come
@@ -7317,6 +7835,38 @@ class IntelligentScheduler:
                     _g['days_list'] = _days[:_need]
                     _g['day']  = _g['days_list'][0]
                     _g['days'] = '/'.join(d[:3].upper() for d in _g['days_list'])
+
+            # ── Final independent re-validation (post-RCA) ────────────────────────
+            # Nothing may leave generation unvalidated: the schedule as it will be
+            # returned is validated once more (cross-section load included). A hard
+            # violation not already reported is degraded exactly like the first pass
+            # (strip the implicated component / unresolved), the strip is refilled
+            # with the same full checks, and the result is validated again.
+            _reported = {self._vkey(v) for v in locked_hard_violations}
+            for _pass in range(3):
+                _fh = [v for v in self.csp.validate(best_schedule_global, faculty_map,
+                                                    existing_load=existing_load, rooms_by_id=rooms_by_id)
+                       if v.get('severity') != 'warning']
+                _new = [v for v in _fh if self._vkey(v) not in _reported]
+                if not _new:
+                    break
+                _u, _l = self._degrade_hard(best_schedule_global, _new, locked_parts)
+                locked_hard_violations += _l
+                _reported |= {self._vkey(v) for v in _l + _u}
+                self._refill_incomplete(best_schedule_global, self._run_ctx)
+            if published_room_slots or published_faculty_slots:
+                # Strip-only now: every repair above was validated.
+                self._cross_section_scan(best_schedule_global, self._run_ctx, locked_hard_violations,
+                                         repair=False)
+            final_violations = self.csp.validate(best_schedule_global, faculty_map,
+                                                 existing_load=existing_load, rooms_by_id=rooms_by_id)
+            _locked_keys = {self._vkey(v) for v in locked_hard_violations}
+            unresolved_hard_violations = [v for v in final_violations if v.get('severity') != 'warning'
+                                          and self._vkey(v) not in _locked_keys]
+            advisory_violations = [v for v in final_violations if v.get('severity') == 'warning']
+            self._run_ctx = None
+            self._gen_existing_load = None
+            self._build_deadline = None
 
             # ── Post-generation hours/day validation ──────────────────────────────
             # No hard constraint above (HC1-HC11) ever checks that a subject's real
@@ -7458,6 +8008,9 @@ class IntelligentScheduler:
         except Exception as e:
             import traceback
             traceback.print_exc()
+            self._run_ctx = None
+            self._gen_existing_load = None
+            self._build_deadline = None
             return {"success": False, "result_status": "GENERATION_ERROR", "error": str(e)}
 
 
