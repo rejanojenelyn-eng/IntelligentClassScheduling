@@ -416,7 +416,32 @@ def apply_hc6_anchors(blocks, anchors) -> list:
         return list(blocks)
     starts = {s for s, _ in anchors}
     kept = [b for b in blocks if b[0] not in starts]
-    return kept + [a for a in anchors if a not in kept]
+    out = kept + [a for a in anchors if a not in kept]
+    # A class duration the anchors would eliminate entirely (e.g. every 1-hour block
+    # starts at an anchor's start when the admin lists those start times) stays
+    # schedulable: its removed blocks move 30 minutes later (or earlier) to a start
+    # that is NOT an anchor start — which HC6 allows (only anchor starts are bound
+    # to an anchor end). Required 1-hour classes then keep their exact duration
+    # instead of being placed in a longer block. Durations still offered by another
+    # block are left exactly as before.
+    def _mins(t):
+        return t.hour * 60 + t.minute
+    have = {_mins(e) - _mins(s) for s, e in out}
+    for s, e in blocks:
+        if s not in starts or (s, e) in out:
+            continue
+        dur = _mins(e) - _mins(s)
+        if dur in have:
+            continue
+        for shift in (30, -30):
+            ns, ne = _mins(s) + shift, _mins(e) + shift
+            if ns < _mins(SCHEDULING_DAY_OPEN) or ne > _mins(SCHEDULING_DAY_CLOSE):
+                continue
+            cand = (time(ns // 60, ns % 60), time(ne // 60, ne % 60))
+            if cand[0] not in starts and cand not in out:
+                out.append(cand)
+                break
+    return out
 
 
 _TIME_BLOCKS_LOCK = threading.Lock()
@@ -1650,27 +1675,16 @@ class CSPValidator:
             delta[fnum] = (d_reg, d_pt)
         return credit, delta
 
-    def _check_load_limits(self, schedule, faculty_map, existing_load: dict = None):
-        """
-        existing_load: HOURS already committed by each faculty in OTHER sections/programs
-            this term. Two shapes are accepted per faculty:
-              * bucketed dict from faculty_load.summarize_faculty_load
-                ({'regular', 'pt', 'total', 'slices'}) -- the Regular and PT parts
-                are added to their OWN bucket, and a gene that is the same valid
-                merged meeting as an existing slice is not counted again (HC17
-                across sections);
-              * a plain number (legacy/unbucketed total) -- it cannot be split, so
-                it is counted ONCE against the faculty's total capacity instead of
-                being added to both buckets (which double-counted it).
-        """
-        violations = []
+    def credited_load_buckets(self, schedule, faculty_map, existing_load: dict = None):
+        """{faculty_id: Regular hours}, {faculty_id: PT hours} that THIS schedule adds to each
+        faculty's load, credited exactly as HC9 counts them (HC17 merged meetings once,
+        shared NSTP 1 h per section, designee segments, group-model policy credit and its
+        change to already-counted existing slices). Other sections' own hours are NOT
+        included -- callers add existing_load's buckets. Shared by HC9/HC2
+        (_check_load_limits) and the GA's SC1/SC4 terms (_fitness)."""
         regular_hrs = defaultdict(float)
         pt_hrs      = defaultdict(float)
         _cross = existing_load or {}
-
-        def _cross_bucket(fnum, bucket):
-            v = _cross.get(fnum)
-            return float(v.get(bucket) or 0) if isinstance(v, dict) else 0.0
         # Final HC17 (Merged-Class Faculty Load): a valid merged/shared
         # session (final HC16 — self.is_valid_merge) must contribute its
         # teaching hours to the faculty's load ONCE, not once per
@@ -1817,6 +1831,28 @@ class CSPValidator:
                     regular_hrs[fnum] += d_reg
                 if d_pt:
                     pt_hrs[fnum] += d_pt
+        return regular_hrs, pt_hrs
+
+    def _check_load_limits(self, schedule, faculty_map, existing_load: dict = None):
+        """
+        existing_load: HOURS already committed by each faculty in OTHER sections/programs
+            this term. Two shapes are accepted per faculty:
+              * bucketed dict from faculty_load.summarize_faculty_load
+                ({'regular', 'pt', 'total', 'slices'}) -- the Regular and PT parts
+                are added to their OWN bucket, and a gene that is the same valid
+                merged meeting as an existing slice is not counted again (HC17
+                across sections);
+              * a plain number (legacy/unbucketed total) -- it cannot be split, so
+                it is counted ONCE against the faculty's total capacity instead of
+                being added to both buckets (which double-counted it).
+        """
+        violations = []
+        regular_hrs, pt_hrs = self.credited_load_buckets(schedule, faculty_map, existing_load)
+        _cross = existing_load or {}
+
+        def _cross_bucket(fnum, bucket):
+            v = _cross.get(fnum)
+            return float(v.get(bucket) or 0) if isinstance(v, dict) else 0.0
 
         # Teaching Substitution is ONE allowance shared by the Regular and the PT
         # overflow (the same limit the Save Draft / Publish total-load gate applies):
@@ -5824,6 +5860,17 @@ class IntelligentScheduler:
         for cls in individual:
             faculty_schedule[cls['faculty_id']].append(cls)
 
+        # SC1 / SC4 read the same credited Regular/PT hours HC9 counts (merged meetings
+        # once, shared NSTP 1 h per section, designee segments), plus the faculty's
+        # hours in other sections -- i.e. the faculty's whole-term load.
+        _sched_reg, _sched_pt = self.csp.credited_load_buckets(
+            [c for c in individual if c.get('start_time') is not None and c.get('end_time') is not None
+             and (c.get('day') or c.get('days_list'))], faculty_map, existing_load)
+
+        def _other_sections(fid, bucket):
+            v = (existing_load or {}).get(fid)
+            return float(v.get(bucket) or 0) if isinstance(v, dict) else 0.0
+
         for fnum, classes in faculty_schedule.items():
             fac = faculty_map.get(fnum, {})
             et  = fac.get('employeetype', {})
@@ -5834,24 +5881,11 @@ class IntelligentScheduler:
 
             sorted_cls = sorted(classes, key=lambda c: (c['day'], minutes(c['start_time'])))
 
-            # SC1 avoidability: the faculty's term Regular hours (other sections +
-            # this schedule). A late class is only "unnecessary" while Regular
-            # capacity is still unused — once Regular is full, late placement is
-            # the required PT/extra load and is exempt (registry SC1).
-            _ex = (existing_load or {}).get(fnum)
-            term_reg = float(_ex.get('regular') or 0) if isinstance(_ex, dict) else 0.0
-            for _c in sorted_cls:
-                _h = _c.get('duration_hrs', 0) or 0
-                if fac.get('designationid') is not None:
-                    _r, _p, _o = faculty_load.designee_split_hours(
-                        _c['day'], _c['start_time'], _c['end_time'], **self.csp._designee_windows(fac))
-                    if _r + _p + _o > 0:
-                        term_reg += _h * _r / (_r + _p + _o)
-                elif faculty_load.classify_assignment(
-                        _c['day'], _c['start_time'], _c['end_time'],
-                        regular_start=regular_start, regular_end=regular_end,
-                        am_pt_start=self.csp._pt_am_start, am_pt_end=self.csp._pt_am_end) == 'regular':
-                    term_reg += _h
+            # SC1 avoidability: the faculty's whole-term Regular hours (other sections +
+            # this schedule, credited as HC9 counts them). A late class is only
+            # "unnecessary" while Regular capacity is still unused -- once Regular is
+            # full, late placement is the required PT/extra load and is exempt.
+            term_reg = _other_sections(fnum, 'regular') + _sched_reg.get(fnum, 0.0)
             regular_full = term_reg >= _cap_or_default(et.get('regularload'), 99) - 1e-9
 
             for i, cls in enumerate(sorted_cls):
@@ -5938,49 +5972,21 @@ class IntelligentScheduler:
                     if cnt > avg * 2:
                         score -= sc3_weight
 
-            # SC4 — Balance Faculty/Part-Time Load (final; was old SC5).
-            # Merge-aware (checkpoint 3): a valid merged/shared session
-            # (final HC16) contributes its hours ONCE to this faculty's PT
-            # total, matching HC9's own merge-aware counting
-            # (_check_load_limits) -- otherwise SC4 could push the GA toward
-            # "balancing" a load number that HC9 doesn't actually enforce,
-            # disagreeing about the same assignment's real PT hours. HC9
-            # remains the absolute hard limit; SC4 only ever prefers moving
-            # CLOSER to the target, never rewards exceeding it.
+            # SC4 -- Balance Faculty/Part-Time Load (corrected 2026-12-02): whole-term PT
+            # balance toward the faculty's PT allowance. For a faculty this schedule gives
+            # PT hours, the penalty is weight x the hours by which those PT hours move the
+            # term PT load FARTHER from the allowance (|after - A| - |before - A|, when
+            # positive). Moving toward the allowance (or staying as close) costs nothing.
+            # A preference, not HC9: HC9 fails only when Regular + PT overflow exhausts the
+            # shared TS pool; SC4 already prefers not going past the PT allowance itself,
+            # and never rewards exceeding it. Same rule as the independent evaluation.
             max_pt = et.get('parttimeload') or 0
-            if max_pt and self.csp._merge_policy is not None:
-                # Group model: the same shared HC17 credit HC9 uses (no inference).
-                pt_genes = [c for c in sorted_cls
-                            if c['day'] in WEEKDAYS and c['end_time'] > regular_end]
-                total_pt_hrs = sum(m['credit'] for m in self.csp._merge_policy.credit_rows(
-                    pt_genes, hours=lambda c: float(c.get('duration_hrs', 0) or 0)))
-                score -= abs(total_pt_hrs - max_pt) * sc4_weight
-            elif max_pt:
-                counted_keys = set()
-                total_pt_hrs = 0.0
-                for idx, cls in enumerate(sorted_cls):
-                    if cls['day'] not in WEEKDAYS or cls['end_time'] <= regular_end:
-                        continue
-                    key = (cls.get('subject_code'), cls['day'], cls['start_time'], cls['end_time'])
-                    if key in counted_keys:
-                        continue  # already counted via an earlier valid-merge sibling
-                    siblings = [
-                        o for j, o in enumerate(sorted_cls)
-                        if j != idx
-                        and o.get('subject_code') == cls.get('subject_code')
-                        and o['day'] == cls['day']
-                        and o['start_time'] == cls['start_time']
-                        and o['end_time'] == cls['end_time']
-                    ]
-                    if siblings and all(self.csp.is_valid_merge(cls, sib) for sib in siblings):
-                        counted_keys.add(key)
-                        if faculty_load.is_nstp_code(cls.get('subject_code')):
-                            # NSTP sections sharing the meeting: 1 hour each (as HC9).
-                            total_pt_hrs += faculty_load.nstp_meeting_credit(
-                                1 + len(siblings), cls.get('duration_hrs', 0) or 0)
-                            continue
-                    total_pt_hrs += cls.get('duration_hrs', 0) or 0
-                score -= abs(total_pt_hrs - max_pt) * sc4_weight
+            added_pt = _sched_pt.get(fnum, 0.0)
+            if max_pt and added_pt > 1e-9:
+                before = _other_sections(fnum, 'pt')
+                widened = abs(before + added_pt - max_pt) - abs(before - max_pt)
+                if widened > 1e-9:
+                    score -= widened * sc4_weight
 
         return score, len(hard_violations)
 

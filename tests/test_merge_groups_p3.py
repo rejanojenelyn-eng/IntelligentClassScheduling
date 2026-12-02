@@ -286,8 +286,14 @@ def test_hc9_enforces_exactly_the_displayed_merged_load():
 
 def test_sc4_group_branch_uses_the_shared_credit():
     src = open(os.path.join(ROOT, 'scheduler.py'), encoding='utf-8').read()
-    sc4 = src[src.index('# SC4 — Balance Faculty/Part-Time Load'):src.index('return score, len(hard_violations)')]
-    assert 'self.csp._merge_policy.credit_rows' in sc4
+    # 2026-12-02: SC4 (whole-term PT balance) reads the PT hours HC9 credits, from the one
+    # shared calculation credited_load_buckets, whose group branch is the shared HC17 credit
+    # (_group_mode_load_credit -> GroupMergePolicy.credit_rows).
+    fitness = src[src.index('    def _fitness('):src.index('return score, len(hard_violations)')]
+    assert 'self.csp.credited_load_buckets(' in fitness
+    buckets = src[src.index('    def credited_load_buckets('):src.index('    def _check_load_limits(')]
+    assert 'self._group_mode_load_credit(' in buckets
+    assert 'credit_rows' in src[src.index('    def _group_mode_load_credit('):src.index('    def credited_load_buckets(')]
 
 
 # ── 27. Cross-program load check ─────────────────────────────────────────────────

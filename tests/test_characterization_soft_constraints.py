@@ -131,15 +131,20 @@ def test_sc4_pt_hours_deviation_deducts_weight_per_hour():
     sched = _sched(_NO_GRID)
     # regularload 0: Regular is full, so the corrected SC1 exempts this late class
     # and the score isolates SC4.
-    fac = {'F1': {'employeetype': {'regular_end': time(16, 30), 'parttimeload': 5, 'regularload': 0}}}
+    fac = {'F1': {'employeetype': {'regular_end': time(16, 30), 'parttimeload': 5, 'regularload': 0,
+                                   'teachingsubstitution': 10}}}   # TS keeps HC9 out of the score
     cls = _gene(start_time=time(17, 0), end_time=time(19, 0), duration_hrs=2)
-    score, n_viol = sched._fitness([cls], fac)
-    assert n_viol == 0
-    # total_pt_hrs=2 (end>reg_end), |2-5|*10 = 30 for SC4. This slot is
-    # PT-classified (start=17:00 is past the plain 16:30 regular_end), so
-    # SC1's exemption applies -- no SC1 stacking here, unlike the pre-
-    # checkpoint-3 behavior where SC1(old)+SC5(old) both fired.
-    assert score == 1000 - 30
+    # 2026-12-02 SC4 (whole-term PT balance): the penalty is weight x the hours by
+    # which this schedule's PT hours move the faculty's TERM PT load farther from the
+    # PT allowance (5 h). Other sections' PT hours come from existing_load.
+    def pt_elsewhere(h):
+        return {'F1': {'regular': 0.0, 'pt': h, 'total': h, 'slices': []}}
+    score, n_viol = sched._fitness([cls], fac)                       # 0 -> 2 h: closer to 5
+    assert n_viol == 0 and score == 1000
+    score, _ = sched._fitness([cls], fac, existing_load=pt_elsewhere(4.0))   # 4 -> 6: gap 1 -> 1
+    assert score == 1000
+    score, _ = sched._fitness([cls], fac, existing_load=pt_elsewhere(5.0))   # 5 -> 7: gap 0 -> 2
+    assert score == 1000 - 20
 
 
 # ── SC5 Avoid Excessive Consecutive Teaching (final; was old SC7) ──────────

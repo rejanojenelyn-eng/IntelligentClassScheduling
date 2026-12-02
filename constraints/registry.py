@@ -128,7 +128,10 @@ HARD_CONSTRAINTS = {
         config_keys=("hc_time_blocks_enabled", "hc_time_slots"),
         implementation="CSPValidator._check_standard_slots",
         notes="15:00-18:00 is the confirmed institutional block (seeded default); "
-              "see migrations/2026-09-30_hc6_time_slot_1500_1800.sql.",
+              "see migrations/2026-09-30_hc6_time_slot_1500_1800.sql. When the configured "
+              "slots start at every generator start of some duration (e.g. 1 hour), that "
+              "duration's blocks move 30 minutes to non-anchor starts, so required 1-hour "
+              "classes keep their exact length (apply_hc6_anchors, 2026-12-02).",
     ),
     "HC7": _hc(
         "HC7", "Required Day Pairing",
@@ -373,15 +376,18 @@ SOFT_CONSTRAINTS = {
     ),
     "SC4": _sc(
         "SC4", "Balance Faculty/Part-Time Load",
-        "Prefers PT teaching hours close to the faculty's configured PT allowance: the "
-        "penalty is weight x |PT hours - parttimeload|, so both under- and over-use move "
-        "the score away from the target. HC9 remains the hard limit. Counting is "
-        "merge-aware and aligned with HC9/HC16 behavior.",
+        "Prefers keeping each faculty's whole-term PT teaching hours close to their "
+        "configured PT allowance: when a schedule gives a faculty PT hours, the penalty "
+        "is weight x the hours by which those PT hours move the faculty's term PT load "
+        "(other sections + this schedule) FARTHER from the allowance; moving toward it, or "
+        "staying as close, costs nothing. HC9 remains the hard limit (it fails only when "
+        "Regular + PT overflow exhausts the shared TS pool). Counting is merge-aware and "
+        "identical to HC9's credited hours.",
         ("instructor",),
         weight_key="sc5_pt_balance", default_weight=10,
-        optimization="balance PT teaching load",
-        notes=("Counts weekday classes ending after the regular window within the schedule being "
-               "scored (not other sections' load)."),
+        optimization="balance whole-term PT load toward the allowance",
+        notes=("Corrected 2026-12-02: previously weight x |PT hours in this section - full-term "
+               "allowance|, which compared one section with the whole term."),
     ),
     "SC5": _sc(
         "SC5", "Avoid Excessive Consecutive Teaching",

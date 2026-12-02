@@ -110,12 +110,14 @@ def test_c_sc3_distributed_days_score_better_than_concentrated():
 # ── D. SC4 -- PT load near target vs unnecessarily imbalanced ──────────────
 
 def test_d_sc4_pt_load_near_target_scores_better_than_imbalanced():
-    sched = _sched(NO_GRID)
-    fac = {'F1': {'employeetype': {'regular_end': time(16, 30), 'parttimeload': 3}}}
-    near_target = _gene(start_time=time(17, 0), end_time=time(20, 0), duration_hrs=3)   # exactly 3h
-    imbalanced  = _gene(start_time=time(17, 0), end_time=time(18, 0), duration_hrs=1)   # only 1h, off by 2
-    near_score, _ = sched._fitness([near_target], fac)
-    far_score, _ = sched._fitness([imbalanced], fac)
+    # 2026-12-02 SC4 (whole-term PT balance): the same 3 h evening class scores better
+    # for a faculty whose term PT load is still below the 3 h allowance than for one
+    # already at it (whom it would push 3 h past the allowance, into TS).
+    sched = _sched(dict(NO_GRID, sc1_daytime=0))
+    fac = {'F1': {'employeetype': {'regular_end': time(16, 30), 'parttimeload': 3, 'teachingsubstitution': 10}}}
+    cls = _gene(start_time=time(17, 0), end_time=time(20, 0), duration_hrs=3)
+    near_score, _ = sched._fitness([cls], fac)                                      # 0 -> 3 = allowance
+    far_score, _ = sched._fitness([cls], fac, existing_load={'F1': {'regular': 0.0, 'pt': 3.0, 'total': 3.0, 'slices': []}})
     assert near_score > far_score
 
 
@@ -268,9 +270,15 @@ def test_merged_load_agrees_across_csp_faculty_load_and_sc4():
     sched = _sched(dict(NO_GRID, sc1_daytime=0))   # isolate SC4 from SC1's late-class term
     score, n_viol = sched._fitness([a, b], fac_map)
     assert n_viol == 0
-    # score = 1000 base, no SC penalties expected (perfect PT match, no gap/
-    # consec/day-spread issue with only one shared time slot).
+    # score = 1000 base, no SC penalties expected (0 -> 2.0 h reaches the 2.0 h allowance,
+    # no gap/consec/day-spread issue with only one shared time slot).
     assert score == 1000
+    # With 2.0 h PT already taught elsewhere, the merged meeting adds exactly 2.0 h
+    # (not 3.0 h): SC4 costs 2.0 x 10, proving the merge-aware credit reaches SC4.
+    roomy = {'F1': dict(fac_row, employeetype=dict(fac_row['employeetype'], teachingsubstitution=5))}
+    score, n_viol = sched._fitness([a, b], roomy,
+                                   existing_load={'F1': {'regular': 0.0, 'pt': 2.0, 'total': 2.0, 'slices': []}})
+    assert n_viol == 0 and score == 1000 - 20
 
 
 def test_invalid_merge_attempt_does_not_get_deduplication_anywhere():
