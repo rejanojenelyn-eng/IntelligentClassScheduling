@@ -517,15 +517,34 @@ def test_hc16_nstp_faculty_sharing_exemption_is_separate_from_merge_policy():
 # ── HC17 Merged-Class Faculty Load (folded into HC9's counting) ────────────
 
 def test_hc17_valid_merged_session_counts_load_once():
+    # A non-NSTP valid merge (same subject, faculty, day and time; subject in the
+    # merge scope) is one physical session: its hours count ONCE toward HC9.
     fac = {'F1': _fac(status='Permanent', regularload=1.5, teachingsubstitution=0)}
+    a = _gene(subject_code='IT101', faculty_id='F1', room_id=1,
+              course='BSIT', section_name='A',
+              start_time=time(10, 30), end_time=time(12, 0), duration_hrs=1.5)
+    b = _gene(subject_code='IT101', faculty_id='F1', room_id=1,
+              course='BSIT', section_name='B',
+              start_time=time(10, 30), end_time=time(12, 0), duration_hrs=1.5)
+    cfg = {'hc_merge_enabled': 1, 'hc_merge_scope': 'all_subjects'}
+    v = CSPValidator(config=cfg).validate([a, b], fac)
+    assert 'HC9' not in _rules(v)   # 1.5h counted once, within the 1.5h cap
+
+
+def test_hc17_shared_nstp_meeting_credits_one_hour_per_section():
+    # NSTP exception (faculty_load.NSTP_SHARED_HOURS): one faculty teaching the
+    # same NSTP meeting to several sections is credited 1 hour PER SECTION,
+    # not the meeting's hours once -- two sections = 2.0h.
     a = _gene(subject_code='NSTP101', faculty_id='F1', room_id=1,
               course='BSIT', section_name='A',
               start_time=time(10, 30), end_time=time(12, 0), duration_hrs=1.5)
     b = _gene(subject_code='NSTP101', faculty_id='F1', room_id=1,
               course='BSIT', section_name='B',
               start_time=time(10, 30), end_time=time(12, 0), duration_hrs=1.5)
-    v = CSPValidator(config={}).validate([a, b], fac)
-    assert 'HC9' not in _rules(v)   # 1.5h counted once, within the 1.5h cap
+    within = {'F1': _fac(status='Permanent', regularload=2.0, teachingsubstitution=0)}
+    over   = {'F1': _fac(status='Permanent', regularload=1.5, teachingsubstitution=0)}
+    assert 'HC9' not in _rules(CSPValidator(config={}).validate([a, b], within))
+    assert 'HC9' in _rules(CSPValidator(config={}).validate([a, b], over))
 
 
 def test_hc17_invalid_merge_attempt_still_double_counts_load():
