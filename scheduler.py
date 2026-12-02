@@ -1522,9 +1522,14 @@ class CSPValidator:
         for fnum, by_day in collect_designee_night_days(schedule, faculty_map).items():
             fac       = faculty_map[fnum]
             allowance = designee_night_allowance(fac)
+            codes = sorted({c for cs in by_day.values() for c in cs if c})
+            # Whole term: nights this designee already teaches in OTHER sections
+            # (set by generate_draft from Published/Draft occupancy; empty otherwise).
+            by_day = dict(by_day)
+            for d in (self.existing_night_days or {}).get(fnum, ()):
+                by_day.setdefault(d, set())
             if len(by_day) <= allowance:
                 continue
-            codes = sorted({c for cs in by_day.values() for c in cs if c})
             violations.append({
                 'rule':           'HC8',
                 'subject':        '/'.join(codes) or 'multiple',
@@ -1813,54 +1818,64 @@ class CSPValidator:
                 if d_pt:
                     pt_hrs[fnum] += d_pt
 
-        for fnum, hrs in regular_hrs.items():
-            # Add cross-section committed REGULAR hours so the check matches the Manual Editor total
-            hrs += _cross_bucket(fnum, 'regular')
-            et         = faculty_map[fnum].get('employeetype', {})
-            emp_status = faculty_map[fnum].get('employeestatus', '')
-            ts_hours   = float(et.get('teachingsubstitution', 0) or 0)
-            is_pt_fac  = 'part' in emp_status.lower()
+        # Teaching Substitution is ONE allowance shared by the Regular and the PT
+        # overflow (the same limit the Save Draft / Publish total-load gate applies):
+        # both buckets always include the faculty's other-section hours, even when
+        # this schedule adds hours to only one of them. One violation per faculty:
+        # a designee whose Regular overflow alone exceeds TS is reported as HC2
+        # (Designee Regular Teaching Hours); every other overflow is HC9.
+        for fnum in sorted(set(regular_hrs) | set(pt_hrs), key=str):
+            fac_row   = faculty_map[fnum]
+            et        = fac_row.get('employeetype', {})
+            reg       = regular_hrs.get(fnum, 0.0) + _cross_bucket(fnum, 'regular')
+            pt        = pt_hrs.get(fnum, 0.0) + _cross_bucket(fnum, 'pt')
+            ts_hours  = float(et.get('teachingsubstitution', 0) or 0)
+            max_pt    = _cap_or_default(et.get('parttimeload'), 99)
+            pt_over   = max(0.0, pt - max_pt)
+            is_pt_fac = 'part' in (fac_row.get('employeestatus', '') or '').lower()
+            fac_name  = fac_row.get('fullname') or fnum
             if is_pt_fac:
-                # Part-time faculty have no regular load; daytime sessions are TS sessions.
-                max_reg = ts_hours if ts_hours else 0
-            else:
-                max_reg = _cap_or_default(et.get('regularload'), 99)
-            if hrs > max_reg:
-                excess = hrs - max_reg
-                fac_name = (faculty_map[fnum].get('fullname') or fnum)
-                if is_pt_fac:
+                # Part-time faculty have no Regular load: their daytime hours ARE
+                # Teaching Substitution hours, and PT overflow draws on the same TS pool.
+                used = reg + pt_over
+                if used > ts_hours + 1e-9:
                     violations.append({
                         'rule': 'HC9',
                         'subject': 'multiple',
-                        'detail': f'{fac_name} Teaching Substitution load {hrs:.1f} hrs exceeds TS limit of {max_reg:.1f} hrs.',
+                        'detail': (f'{fac_name} Teaching Substitution use {used:.1f} hrs ({reg:.1f}h daytime'
+                                   + (f' + {pt_over:.1f}h PT over its {max_pt:.1f}h limit' if pt_over else '')
+                                   + f') exceeds TS limit of {ts_hours:.1f} hrs.'),
                         'faculty_id': fnum,
                     })
-                else:
-                    if excess > ts_hours:
-                        violations.append({
-                            'rule': 'HC9',
-                            'subject': 'multiple',
-                            'detail': f'{fac_name} regular load {hrs:.1f} hrs exceeds limit {max_reg:.1f}'
-                                      + (f' (TS {ts_hours:.1f}h available, short {excess - ts_hours:.1f}h)' if ts_hours else ''),
-                            'faculty_id': fnum,
-                        })
-
-        for fnum, hrs in pt_hrs.items():
-            hrs += _cross_bucket(fnum, 'pt')
-            et     = faculty_map[fnum].get('employeetype', {})
-            max_pt = _cap_or_default(et.get('parttimeload'), 99)
-            if hrs > max_pt:
-                ts_hours = float(et.get('teachingsubstitution', 0) or 0)
-                excess   = hrs - max_pt
-                fac_name = (faculty_map[fnum].get('fullname') or fnum)
-                if excess > ts_hours:
-                    violations.append({
-                        'rule': 'HC9',
-                        'subject': 'multiple',
-                        'detail': f'{fac_name} PT load {hrs:.1f} hrs exceeds limit {max_pt:.1f}'
-                                  + (f' (TS {ts_hours:.1f}h available, short {excess - ts_hours:.1f}h)' if ts_hours else ''),
-                        'faculty_id': fnum,
-                    })
+                continue
+            max_reg  = _cap_or_default(et.get('regularload'), 99)
+            reg_over = max(0.0, reg - max_reg)
+            if reg_over + pt_over <= ts_hours + 1e-9:
+                continue
+            if fac_row.get('designationid') is not None and reg_over > ts_hours + 1e-9:
+                violations.append({
+                    'rule': 'HC2',
+                    'subject': 'multiple',
+                    'detail': (f'{fac_name} designee Regular-window teaching {reg:.1f} hrs exceeds the designation '
+                               f'Regular allocation {max_reg:.1f}h plus TS {ts_hours:.1f}h '
+                               f'(short {reg_over - ts_hours:.1f}h).'),
+                    'faculty_id': fnum,
+                    'affected_components': ['instructor'],
+                })
+                continue
+            parts = []
+            if reg_over:
+                parts.append(f'Regular {reg:.1f}h over its {max_reg:.1f}h limit by {reg_over:.1f}h')
+            if pt_over:
+                parts.append(f'PT {pt:.1f}h over its {max_pt:.1f}h limit by {pt_over:.1f}h')
+            violations.append({
+                'rule': 'HC9',
+                'subject': 'multiple',
+                'detail': (f'{fac_name} load exceeds the limit: ' + '; '.join(parts)
+                           + f' — {reg_over + pt_over:.1f}h of overflow but only {ts_hours:.1f}h TS available '
+                             f'(short {reg_over + pt_over - ts_hours:.1f}h).'),
+                'faculty_id': fnum,
+            })
 
         # Legacy unbucketed existing load (a plain number): counted ONCE against
         # the faculty's total capacity, never added into both buckets.
@@ -2303,6 +2318,11 @@ class CSPValidator:
     # Bridging-section class times a Regular section must keep free:
     # [{'day', 'start_time', 'end_time', 'subject_code', 'section'}] (see bridging_reserve).
     reserved_section_slots = ()
+
+    # HC8 across the whole term: {designee faculty_id: {weekday}} night days already
+    # taught in OTHER sections (set by generate_draft; empty for every other caller,
+    # whose cross-section night check runs separately at Save Draft/Publish).
+    existing_night_days = {}
 
     @staticmethod
     def _times_overlap(s1, e1, s2, e2):
@@ -3026,6 +3046,7 @@ class IntelligentScheduler:
             SELECT f.employeenumber,
                    CONCAT(f.lastname, ', ', f.firstname) AS fullname,
                    f.employeestatus,
+                   COALESCE(f.isactive, TRUE) AS isactive,
                    et.typename,
                    f.designationid,
                    et.regularload,
@@ -3075,10 +3096,16 @@ class IntelligentScheduler:
                     'restrict_pt_hours':    row.get('restrict_pt_hours', True),
                 },
             }
+            # faculty_map keeps every non-archived faculty member so validation still
+            # knows anyone already on a schedule; only ACTIVE faculty are candidates
+            # the generator may assign (an inactive faculty member is unavailable).
             faculty_map[fnum] = fac
-            faculty_list.append(fac)
+            if row.get('isactive', True):
+                faculty_list.append(fac)
 
-        rooms = query_db("SELECT roomid, roomname, roomtype, roomcapacity, buildingid FROM room")
+        # Only active rooms can be assigned (an inactive room is unavailable).
+        rooms = query_db("SELECT roomid, roomname, roomtype, roomcapacity, buildingid FROM room "
+                         "WHERE COALESCE(isactive, TRUE)")
 
         return subjects, faculty_list, faculty_map, rooms
 
@@ -3839,7 +3866,7 @@ class IntelligentScheduler:
     _CBR_RULE_TO_FLAG = {
         'HC11': 'room', 'HC13': 'room', 'HC14': 'room',
         'HC10': 'faculty', 'HC9': 'faculty', 'HC_SPEC': 'faculty',
-        'HC1': 'schedule', 'HC2': 'schedule', 'HC3': 'schedule', 'HC6': 'schedule',
+        'HC1': 'schedule', 'HC2': 'faculty', 'HC3': 'schedule', 'HC6': 'schedule',
         'HC5': 'schedule', 'HC7': 'schedule', 'HC8': 'schedule', 'HC12': 'schedule',
     }
 
@@ -3861,7 +3888,7 @@ class IntelligentScheduler:
                                         existing_load=existing_load)
         return [v for v in violations
                 if (code and code in (v.get('subject') or '').upper())
-                or (v.get('rule') == 'HC9' and fac_id and v.get('faculty_id') == fac_id)]
+                or (v.get('rule') in ('HC2', 'HC9') and fac_id and v.get('faculty_id') == fac_id)]
 
     def build_cbr_protection_map(self, cbr_assignments: list, subjects_by_code: dict,
                                  faculty_map: dict, existing_load: dict = None,
@@ -5807,6 +5834,26 @@ class IntelligentScheduler:
 
             sorted_cls = sorted(classes, key=lambda c: (c['day'], minutes(c['start_time'])))
 
+            # SC1 avoidability: the faculty's term Regular hours (other sections +
+            # this schedule). A late class is only "unnecessary" while Regular
+            # capacity is still unused — once Regular is full, late placement is
+            # the required PT/extra load and is exempt (registry SC1).
+            _ex = (existing_load or {}).get(fnum)
+            term_reg = float(_ex.get('regular') or 0) if isinstance(_ex, dict) else 0.0
+            for _c in sorted_cls:
+                _h = _c.get('duration_hrs', 0) or 0
+                if fac.get('designationid') is not None:
+                    _r, _p, _o = faculty_load.designee_split_hours(
+                        _c['day'], _c['start_time'], _c['end_time'], **self.csp._designee_windows(fac))
+                    if _r + _p + _o > 0:
+                        term_reg += _h * _r / (_r + _p + _o)
+                elif faculty_load.classify_assignment(
+                        _c['day'], _c['start_time'], _c['end_time'],
+                        regular_start=regular_start, regular_end=regular_end,
+                        am_pt_start=self.csp._pt_am_start, am_pt_end=self.csp._pt_am_end) == 'regular':
+                    term_reg += _h
+            regular_full = term_reg >= _cap_or_default(et.get('regularload'), 99) - 1e-9
+
             for i, cls in enumerate(sorted_cls):
                 load_type = faculty_load.classify_assignment(
                     cls['day'], cls['start_time'], cls['end_time'],
@@ -5826,8 +5873,13 @@ class IntelligentScheduler:
                 # only a Regular-classified-but-still-late slot (e.g. a
                 # configured regular window extending into the evening) is
                 # ever charged.
-                if not is_pt_fac and load_type == 'regular' \
-                        and not is_daytime_block(cls['start_time'], cls['end_time']):
+                # SC1 (corrected 2026-12-02): the former condition (a Regular-
+                # classified class that is not a daytime block) could never hold
+                # under the 7:30 AM-4:30 PM window. Now: a non-Part-Time faculty's
+                # weekday class ending after the regular window while that faculty
+                # still has unused Regular capacity (an avoidable late class).
+                if not is_pt_fac and cls['day'] in WEEKDAYS \
+                        and cls['end_time'] > regular_end and not regular_full:
                     score -= sc1_weight
 
                 _hrs = cls.get('duration_hrs', 0) or 0
@@ -6752,6 +6804,33 @@ class IntelligentScheduler:
             # as at least one person with real history exists to assign instead.
             subject_taught_pool = self.fetch_subject_taught_pool(all_subject_codes)
 
+            # Unavailable resources cannot be assigned: faculty_list and rooms hold only
+            # ACTIVE faculty/rooms (fetch_data), so drop every history / preference /
+            # taught-pool proposal that names an inactive faculty member or room before
+            # the builder sees it (CBR proposals are filtered the same way below).
+            _active_fac  = {str(f['employeenumber']).strip() for f in faculty_list}
+            _active_room = {r['roomid'] for r in rooms}
+
+            def _fac_ok(fid):
+                return fid is None or str(fid).strip() in _active_fac
+
+            historical_faculty    = {k: v for k, v in historical_faculty.items() if _fac_ok(v)}
+            merged_faculty        = {k: v for k, v in merged_faculty.items() if _fac_ok(v)}
+            subject_history       = {k: v for k, v in subject_history.items() if _fac_ok(v)}
+            cross_program_faculty = {k: v for k, v in cross_program_faculty.items() if _fac_ok(v)}
+            _pool = {}
+            for _code, _fids in subject_taught_pool.items():
+                _kept = {f for f in _fids if _fac_ok(f)}
+                if _kept:
+                    _pool[_code] = _kept
+            subject_taught_pool = _pool
+            preferences = {
+                k: dict(v,
+                        faculty=v.get('faculty') if _fac_ok(v.get('faculty')) else None,
+                        room_id=v.get('room_id') if v.get('room_id') in _active_room else None)
+                for k, v in preferences.items()
+            }
+
             # #9: Pre-load current semester faculty loads from existing scheduled sections.
             # Exclude the section being regenerated so its old Draft/Published units don't
             # count against the same faculty when we re-assign them in the new schedule.
@@ -6774,6 +6853,10 @@ class IntelligentScheduler:
                     exclude_section_id=section_id,
                     skip_row=self._same_event_skipper(_group_policy, _group_plan),
                 )
+            # Final HC8 across the whole term: the validator counts the night days each
+            # designee already teaches in OTHER sections (the builder and mutation
+            # already do), not only the nights inside this section.
+            self.csp.existing_night_days = night_days_from_slots(published_faculty_slots, faculty_map)
 
             # Pre-filter rooms that have zero free standard time slots for this semester.
             # Rooms fully occupied across every STANDARD_BLOCKS × day combination are
@@ -6813,6 +6896,11 @@ class IntelligentScheduler:
             cbr_assignments = CaseBasedRetriever().retrieve_best_case_assignments(
                 program, year_level, term, current_ay
             )
+            for _a in cbr_assignments or []:      # inactive faculty/room: unavailable
+                if _a.faculty_id is not None and not _fac_ok(_a.faculty_id):
+                    _a.faculty_id, _a.faculty_status = None, 'unresolved'
+                if _a.room_id is not None and _a.room_id not in _active_room:
+                    _a.room_id, _a.room, _a.room_type, _a.room_status = None, None, '', 'unresolved'
             cbr_locked_parts, cbr_trace = self.build_cbr_protection_map(
                 cbr_assignments, subjects_by_code, faculty_map,
                 existing_load=existing_load,

@@ -166,10 +166,12 @@ def test_designee_am_hours_land_entirely_in_regular_bucket_not_pt():
     tue = _gene(day='Tuesday', days_list=['Tuesday'])
     fri = _gene(day='Friday', days_list=['Friday'], subject_code='IT102')
     v = CSPValidator(config=NO_GRID).validate([tue, fri], fac)
-    hc9_viols = [x for x in v if x['rule'] == 'HC9']
-    assert len(hc9_viols) == 1
-    assert 'regular load 3.0 hrs exceeds limit 2.9' in hc9_viols[0]['detail']
-    assert 'pt load' not in hc9_viols[0]['detail'].lower()
+    # 2026-12-02 HC2 correction: a designee's Regular-only overflow beyond TS is
+    # reported once, as HC2 (Designee Regular Teaching Hours), never also as HC9.
+    load_viols = [x for x in v if x['rule'] in ('HC2', 'HC9')]
+    assert len(load_viols) == 1 and load_viols[0]['rule'] == 'HC2'
+    assert 'Regular-window teaching 3.0 hrs exceeds the designation Regular allocation 2.9h' in load_viols[0]['detail']
+    assert 'PT ' not in load_viols[0]['detail']
 
 
 def test_designee_am_hours_beyond_regular_are_covered_by_ts():
@@ -216,9 +218,11 @@ def test_checkpoint1_designee_regression_scenario_still_holds():
     fri = _gene(day='Friday', days_list=['Friday'], subject_code='IT102')
     v = CSPValidator(config=NO_GRID).validate([tue, fri], fac)
 
-    assert 'HC2' not in _rules(v)
     assert 'HC4' not in _rules(v)   # PASS -- inside the morning window
     assert 'HC8' not in _rules(v)   # 0 teaching nights (AM never counts)
-    hc9 = [x for x in v if x['rule'] == 'HC9']
-    assert len(hc9) == 1
-    assert 'regular load 3.0 hrs exceeds limit 0.1' in hc9[0]['detail']
+    # All 3.0 h count as Regular; the Regular-only overflow is reported once, as HC2
+    # (2026-12-02 correction), and not again as HC9.
+    assert 'HC9' not in _rules(v)
+    hc2 = [x for x in v if x['rule'] == 'HC2']
+    assert len(hc2) == 1
+    assert 'Regular-window teaching 3.0 hrs exceeds the designation Regular allocation 0.1h' in hc2[0]['detail']

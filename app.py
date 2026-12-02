@@ -41001,7 +41001,7 @@ def _annotate_unresolved(rows, refs, tba_room_ok=False):
 # affected_components.
 _CONFLICT_RESOLUTION_LOCKS = {
     'HC1':  ('schedule',),            # faculty availability: move within their hours
-    'HC2':  ('schedule',),
+    'HC2':  ('faculty',),             # designee Regular-window load (load overflow)
     'HC3':  ('schedule',),
     'HC4':  ('schedule',),
     'HC5':  ('schedule',),            # restricted-day subject
@@ -41027,7 +41027,7 @@ def _lock_fields_of(components):
     """Normalize component names to the UI lock fields, in UI order."""
     got = {_COMPONENT_TO_LOCK.get(str(c).strip().lower()) for c in (components or [])} - {None}
     return [f for f in ('faculty', 'schedule', 'room') if f in got]
-_FACULTY_SCOPED_RULES = {'HC8', 'HC9', 'HC17'}
+_FACULTY_SCOPED_RULES = {'HC2', 'HC8', 'HC9', 'HC17'}
 
 # Frozen evaluation traceability map. Every hard rule that can emit a violation
 # must lower at least one user-facing quality criterion. Keep this centralized so
@@ -42488,7 +42488,7 @@ def _generation_load_notices(schedule_rows, violations):
     the generator had nobody else available for their classes."""
     out, seen = [], set()
     for v in violations or []:
-        if v.get('rule') != 'HC9' or v.get('severity') == 'warning':
+        if v.get('rule') not in ('HC2', 'HC9') or v.get('severity') == 'warning':
             continue
         fid = v.get('faculty_id')
         if (fid, v.get('detail')) in seen:
@@ -43854,7 +43854,7 @@ def api_save_draft():
         if _pre_rehydrated:
             # Same rule within this schedule (+ other sections' hours via existing_load),
             # e.g. when the cross-section lookup above was unavailable.
-            _hc9 = [v for v in _viols_pre if v.get('rule') == 'HC9']
+            _hc9 = [v for v in _viols_pre if v.get('rule') in ('HC2', 'HC9')]
             if _hc9:
                 conn.rollback(); cur.close(); conn.close()
                 return jsonify({

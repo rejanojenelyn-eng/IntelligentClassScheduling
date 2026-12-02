@@ -48,12 +48,14 @@ def test_a_sc1_daytime_scores_better_than_unnecessary_evening():
     # Regular-classified-yet-late slot: still 'regular' (within the
     # extended window) but still "not daytime" (is_daytime_block's own
     # threshold is a fixed 16:30, independent of regular_end).
+    # 2026-12-02 SC1 correction: an evening class of a faculty with unused Regular
+    # capacity is an avoidable late class and scores worse than the daytime one.
     sched = _sched(NO_GRID)
-    fac = {'F1': {'employeetype': {'regular_end': time(18, 0)}}}
+    fac = {'F1': {'employeetype': {}}}
     daytime = _gene(start_time=time(9, 0), end_time=time(10, 30))
-    late_regular = _gene(start_time=time(16, 30), end_time=time(18, 0))
+    late = _gene(start_time=time(16, 30), end_time=time(18, 0))
     score_day, day_viol = sched._fitness([daytime], fac)
-    score_late, late_viol = sched._fitness([late_regular], fac)
+    score_late, late_viol = sched._fitness([late], fac)
     assert day_viol == 0 and late_viol == 0
     assert score_day > score_late
 
@@ -263,7 +265,7 @@ def test_merged_load_agrees_across_csp_faculty_load_and_sc4():
     # 3) SC4 input inside _fitness(): the merge-aware PT-hours total feeding
     # SC4 must also be 2.0, not 3.0 -- proven indirectly: with parttimeload
     # set to exactly 2.0, a perfectly-matched PT total costs SC4 nothing.
-    sched = _sched(NO_GRID)
+    sched = _sched(dict(NO_GRID, sc1_daytime=0))   # isolate SC4 from SC1's late-class term
     score, n_viol = sched._fitness([a, b], fac_map)
     assert n_viol == 0
     # score = 1000 base, no SC penalties expected (perfect PT match, no gap/

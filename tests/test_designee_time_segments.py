@@ -110,13 +110,14 @@ def test_only_the_invalid_segment_is_reported():
 
 def test_2_to_5_pm_counts_2_5_regular_and_0_5_pt():
     reg_cap = _designee(regularload=2.4, parttimeload=0.5)
+    # Regular-only overflow of a designee -> HC2 (2026-12-02 correction), once.
     v = [x for x in CSPValidator(config=NO_GRID).validate([_gene(time(14, 0), time(17, 0))], reg_cap)
-         if x['rule'] == 'HC9']
-    assert len(v) == 1 and 'regular load 2.5 hrs exceeds limit 2.4' in v[0]['detail']
+         if x['rule'] in ('HC2', 'HC9')]
+    assert len(v) == 1 and v[0]['rule'] == 'HC2' and 'Regular-window teaching 2.5 hrs' in v[0]['detail']
     pt_cap = _designee(regularload=2.5, parttimeload=0.4)
     v = [x for x in CSPValidator(config=NO_GRID).validate([_gene(time(14, 0), time(17, 0))], pt_cap)
-         if x['rule'] == 'HC9']
-    assert len(v) == 1 and 'PT load 0.5 hrs exceeds limit 0.4' in v[0]['detail']
+         if x['rule'] in ('HC2', 'HC9')]
+    assert len(v) == 1 and v[0]['rule'] == 'HC9' and 'PT 0.5h over its 0.4h limit' in v[0]['detail']
 
 
 def test_regular_hours_beyond_the_regular_allocation_are_ts():

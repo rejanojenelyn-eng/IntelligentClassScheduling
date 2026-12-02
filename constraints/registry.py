@@ -69,13 +69,16 @@ HARD_CONSTRAINTS = {
         "HC2", "Designee Regular Teaching Hours",
         "A designee's class is split at the window boundaries and classified per "
         "segment: weekday 7:30-9:00 AM (special morning window) and 9:00 AM-4:30 PM "
-        "are Regular, becoming TS once the Regular allocation is full (HC9). Those "
-        "segments are always valid time; a segment outside every designee window is "
-        "reported by HC4.",
-        ("instructor", "day", "time"),
+        "are Regular, becoming TS once the Regular allocation is full. Those segments "
+        "are always valid time (a segment outside every designee window is reported by "
+        "HC4). Violated when the designee's Regular-window hours (all sections) exceed "
+        "the designation's Regular allocation plus the Teaching Substitution allowance.",
+        ("instructor",),
         config_keys=("hc_faculty_load_enabled",),
-        implementation="CSPValidator._check_time_windows",
-        notes="Also enforced for Local Scheduler adjustments (same rule method).",
+        implementation="CSPValidator._check_load_limits (designee branch)",
+        notes=("Corrected 2026-12-02: HC2 previously had no failure condition. The overflow is "
+               "reported ONCE per faculty: as HC2 when the designee's Regular overflow alone exceeds "
+               "TS, otherwise as HC9 (shared TS pool) — never under both."),
     ),
     "HC3": _hc(
         "HC3", "Full-Time Extra Teaching Load",
@@ -153,15 +156,18 @@ HARD_CONSTRAINTS = {
         config_keys=("hc_faculty_load_enabled",),
         implementation="CSPValidator._check_night_pt_cap",
         notes="Per-designation value: designation.nightteachingservice. The "
-              "legacy global hc7_max_night key no longer controls this rule. Across "
-              "sections it is checked at Save Draft/Publish (app._check_designee_night_limit, "
+              "legacy global hc7_max_night key no longer controls this rule. During generation "
+              "the validator counts the night days already taught in other sections "
+              "(CSPValidator.existing_night_days, corrected 2026-12-02). Across "
+              "sections it is also checked at Save Draft/Publish (app._check_designee_night_limit, "
               "fail-closed at Publish) and for Local adjustments against the designee's "
               "effective schedule, blocking only when the adjustment ADDS a night over the limit.",
     ),
     "HC9": _hc(
         "HC9", "Teaching Load Limit",
         "Prevents faculty teaching load from exceeding the applicable Regular, "
-        "Part-Time, and Teaching-Substitution limits. Load counts real scheduled hours, "
+        "Part-Time, and Teaching-Substitution limits; TS is ONE allowance shared by the "
+        "Regular and PT overflow. Load counts real scheduled hours, "
         "merge-aware per HC17, Draft-preferred (a subject's Draft replaces its Published "
         "version, never both). Other sections' committed load is supplied bucketed "
         "(faculty_load.get_faculty_load_batch): Regular hours are added to the Regular "
@@ -175,8 +181,10 @@ HARD_CONSTRAINTS = {
         notes=("INTENTIONALLY NOT APPLIED to Local Scheduler adjustments: a Local override changes "
                "only an occurrence's placement; assignment-load ownership stays on the Official "
                "schedule, so it never adds or doubles load. Approved Make-up classes are one-date "
-               "meetings and never add teaching load either. Known deferred items: the Teaching "
-               "Substitution allowance can absorb both Regular and PT overflow; a Draft that "
+               "meetings and never add teaching load either. Corrected 2026-12-02: the TS allowance "
+               "is shared by both overflows (it previously absorbed Regular and PT overflow "
+               "separately), and both buckets always include other-section hours. A designee's "
+               "Regular-only overflow is reported as HC2. Known deferred item: a Draft that "
                "reassigns a subject to another faculty still counts the old faculty's Published row."),
     ),
     "HC10": _hc(
@@ -317,8 +325,10 @@ HARD_CONSTRAINTS = {
         "HC17", "Merged-Class Faculty Load",
         "Ensures valid merged/shared classes contribute faculty teaching hours "
         "correctly rather than being double-counted: a same-faculty merged meeting "
-        "counts once (3+ sections only when every section pair is HC16-valid), and "
-        "different-faculty NSTP/OU shared sessions give each instructor their own hours. "
+        "counts once (3+ sections only when every section pair is HC16-valid), except a "
+        "shared NSTP/ROTC/CWTS meeting, credited 1 hour per section "
+        "(faculty_load.NSTP_SHARED_HOURS); different-faculty NSTP/OU shared sessions give "
+        "each instructor their own hours. "
         "A meeting already counted in another section's load is not counted again. Its "
         "behavior is folded into HC9's load calculation rather than emitted as a "
         "separate violation. A Local override of an Official occurrence does not add "
@@ -335,15 +345,15 @@ HARD_CONSTRAINTS = {
 SOFT_CONSTRAINTS = {
     "SC1": _sc(
         "SC1", "Minimize Unnecessary Night Classes",
-        "Penalizes avoidable late placement of Regular-classified classes: a "
-        "Regular-classified class of a non-Part-Time faculty that ends after 4:30 PM. "
-        "Required Part-Time/extra-teaching placements are exempt from this preference.",
+        "Penalizes avoidable late placement: a weekday class of a non-Part-Time faculty "
+        "that ends after the faculty's regular window (default 4:30 PM) while the faculty's "
+        "term Regular hours are still below the Regular allocation. Once Regular is full, "
+        "the late placement is required PT/extra teaching and is exempt.",
         ("instructor", "day", "time"),
         weight_key="sc1_daytime", default_weight=20,
         optimization="minimize avoidable night placement",
-        notes=("Under the default 7:30 AM-4:30 PM regular window a Regular-classified class "
-               "already ends by 4:30 PM, so SC1 only has an effect for faculty types configured "
-               "with a later regular_end (deliberate; see test_characterization_soft_constraints)."),
+        notes=("Corrected 2026-12-02: the former condition (a Regular-classified class that is "
+               "not a daytime block) could never hold under the default 7:30 AM-4:30 PM window."),
     ),
     "SC2": _sc(
         "SC2", "Minimize Faculty Schedule Gaps",

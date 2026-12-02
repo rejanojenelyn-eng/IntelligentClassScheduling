@@ -70,11 +70,17 @@ def test_sc1_regular_classified_non_daytime_block_deducts_weight():
     # (regular hours end at 16:30, the same boundary is_daytime_block uses).
     # So instead: prove the EXEMPTION explicitly -- the old test's exact
     # scenario now costs nothing.
+    # 2026-12-02 SC1 correction: a late class is penalized when it was AVOIDABLE,
+    # i.e. the faculty still has unused Regular capacity; once Regular is full the
+    # late class is required extra teaching and costs nothing.
     sched = _sched()
-    cls = _gene(start_time=time(16, 30), end_time=time(18, 0))  # PT-classified now
-    score, n_viol = sched._fitness([cls], BASELINE_FAC)
+    cls = _gene(start_time=time(16, 30), end_time=time(18, 0))
+    score, n_viol = sched._fitness([cls], BASELINE_FAC)       # Regular cap 99 unused
     assert n_viol == 0
-    assert score == 1000   # no SC1 penalty -- this is now a PT/extra-load slot
+    assert score == 1000 - 20
+    full = {'F1': {'employeetype': {'regularload': 0}}}      # Regular already full
+    score_full, _ = sched._fitness([cls], full)
+    assert score_full == 1000
 
 
 def test_sc1_does_not_penalize_part_time_faculty_evening_class():
@@ -123,7 +129,9 @@ def test_sc3_one_heavy_day_among_three_deducts_weight():
 
 def test_sc4_pt_hours_deviation_deducts_weight_per_hour():
     sched = _sched(_NO_GRID)
-    fac = {'F1': {'employeetype': {'regular_end': time(16, 30), 'parttimeload': 5}}}
+    # regularload 0: Regular is full, so the corrected SC1 exempts this late class
+    # and the score isolates SC4.
+    fac = {'F1': {'employeetype': {'regular_end': time(16, 30), 'parttimeload': 5, 'regularload': 0}}}
     cls = _gene(start_time=time(17, 0), end_time=time(19, 0), duration_hrs=2)
     score, n_viol = sched._fitness([cls], fac)
     assert n_viol == 0
@@ -282,7 +290,9 @@ def test_sc_weights_are_now_active_not_write_only():
     # Regular-classified yet still fails is_daytime_block's fixed 16:30
     # threshold -- see test_final_soft_constraints.py's scenario A for why
     # a PLAIN 7:30-16:30 window can never exercise this branch.
-    fac = {'F1': {'employeetype': {'regular_end': time(18, 0)}}}
+    # 2026-12-02 SC1 correction: an avoidable late class (ends after the regular
+    # window while Regular capacity is unused) costs exactly the configured weight.
+    fac = {'F1': {'employeetype': {}}}
     sched = _sched({'sc1_daytime': 999, 'hc_time_blocks_enabled': 0})
     cls = _gene(start_time=time(16, 30), end_time=time(18, 0))
     score, n_viol = sched._fitness([cls], fac)
