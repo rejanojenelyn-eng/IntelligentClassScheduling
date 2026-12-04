@@ -18,7 +18,8 @@
       "sections":    {{ sections_mgmt       | tojson }},
       "yearlevels":  {{ prog_yearlevel_mgmt | tojson }},
       "bridging_years": {{ bridging_years | default({}) | tojson }},
-      "active_ay_id": {{ selected_mgmt_ay | tojson }}
+      "active_ay_id": {{ selected_mgmt_ay | tojson }},
+      "mgmt_sem": {{ (pm_sem or '') | tojson }}
     }
   </script>
 
@@ -38,7 +39,8 @@
     {% if mgmt_sem_options %}
     <span class="pm-ay-sep"></span>
     {% if mgmt_sem_options|length > 1 %}
-    <select class="pmd-filter-sel" id="pmMgmtSemSelect" onchange="_switchMgmtSem(this.value)" title="Display only — sections are not semester-specific.">
+    <select class="pmd-filter-sel" id="pmMgmtSemSelect" onchange="_switchMgmtSem(this.value)"
+            title="{{ 'Each semester of this academic year has its own sections — this picks the one you manage.' if pm_per_sem else 'Display only — sections are not semester-specific.' }}">
       {% for opt in mgmt_sem_options %}
       <option value="{{ opt.id }}" {{ 'selected' if opt.id == selected_mgmt_sem else '' }}>{{ opt.label }}</option>
       {% endfor %}
@@ -372,6 +374,8 @@
     <form action="{{ url_for('settings_add_section') }}" method="POST">
       <input type="hidden" name="program_code" id="addSecProgCode">
       <input type="hidden" name="ay_id" value="{{ selected_mgmt_ay or '' }}">
+      {# Sections-per-semester AY: the section is added to the semester being managed. #}
+      <input type="hidden" name="mgmt_sem" value="{{ pm_sem or '' }}">
       <div class="s-modal-body">
         <div class="mf" style="margin-bottom:4px;">
           <label style="font-size:.75rem;color:#888;">YEAR LEVEL</label>

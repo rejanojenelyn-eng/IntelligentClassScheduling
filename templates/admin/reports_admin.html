@@ -1047,7 +1047,7 @@
             document.getElementById('sectionClassSchedule').classList.remove('hidden');
             _csSelectedLayout = 'table';
             document.querySelectorAll('.rpt-layout-card').forEach(c => c.classList.toggle('selected', c.dataset.layout === 'table'));
-            document.querySelectorAll('.cs-ay-cb, .cs-prog-cb, .cs-yl-cb').forEach(cb => cb.addEventListener('change', _csRefreshSections));
+            document.querySelectorAll('.cs-ay-cb, .cs-sem-cb, .cs-prog-cb, .cs-yl-cb').forEach(cb => cb.addEventListener('change', _csRefreshSections));
             _csRefreshSections();
         } else if (type === 'room_schedule') {
             title.innerText = "Room Schedule Filters";
@@ -1106,6 +1106,8 @@
     function _csRefreshSections() {
         const params = new URLSearchParams();
         [...document.querySelectorAll('.cs-ay-cb:checked')].forEach(c => params.append('ay_ids', c.value));
+    // Semester too: a sections-per-semester year lists each semester's own sections.
+    [...document.querySelectorAll('.cs-sem-cb:checked')].forEach(c => params.append('sem_types', c.value));
         _rptVals('.cs-prog-cb').forEach(v => params.append('programs', v));
         _rptVals('.cs-yl-cb').forEach(v => params.append('year_levels', v));
         return RptPick.refreshSections(document.getElementById('rptCsSecList'), 'cs-sec-cb', params);

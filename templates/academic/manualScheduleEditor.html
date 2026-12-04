@@ -8578,7 +8578,9 @@ async function _openAddSectionDialog() {
             const resp = await fetch('/api/manual/section/add', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ program: prog, year_level: yl, ay_id: ay, section_name: name })
+                // semester: in a sections-per-semester year the section belongs to it
+                body: JSON.stringify({ program: prog, year_level: yl, ay_id: ay, section_name: name,
+                                       semester: document.getElementById('sel_sem')?.value || '' })
             });
             const data = await resp.json();
             if (!data.success) throw new Error(data.error || 'The section could not be added.');

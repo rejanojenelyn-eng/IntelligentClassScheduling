@@ -2072,6 +2072,8 @@ async function _doSavePylRow(pylId, yl, active, numSec) {
   fd.append('pyl_id',       pylId);
   fd.append('isactive',     active ? 'true' : 'false');
   fd.append('num_sections', String(Number.isInteger(numSec) ? numSec : 0));
+  // Sections-per-semester AY: the count applies to the semester being managed.
+  fd.append('mgmt_sem', PM_DATA.mgmt_sem || '');
 
   try {
     const resp = await fetch('/admin/settings/program/yearlevel/update', {
@@ -2459,6 +2461,7 @@ async function _submitEditSection(e) {
     if (secId)  fd.append('section_id', secId);
     if (pylId)  fd.append('pyl_id', pylId);
     fd.append('section_name', newName);
+    fd.append('mgmt_sem', PM_DATA.mgmt_sem || '');   // a new section joins the managed semester
     const brWrap = document.getElementById('editSecBridgingWrap');
     if (brWrap && brWrap.style.display !== 'none') {
       fd.append('with_bridging', document.getElementById('editSecBridging').checked ? '1' : '0');

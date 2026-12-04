@@ -7867,14 +7867,28 @@ def _pick_section_by_name(rows, name):
     return None
 
 
-def _find_section_like(cur, pyl_id, name):
+def _find_section_like(cur, pyl_id, name, sem_type=None):
     """Existing section under program_yearlevel `pyl_id` matching `name` per
-    _pick_section_by_name (so an import never re-creates 'BSIT 1' as 'BSIT-1')."""
+    _pick_section_by_name (so an import never re-creates 'BSIT 1' as 'BSIT-1').
+    With `sem_type`, a sections-per-semester AY only matches that semester's sections."""
     if not pyl_id or not str(name or '').strip():
         return None
-    cur.execute("SELECT sectionid, sectionname, isactive FROM sections WHERE programyearlevelid = %s",
-                (pyl_id,))
+    if sem_type is None:
+        cur.execute("SELECT sectionid, sectionname, isactive FROM sections WHERE programyearlevelid = %s",
+                    (pyl_id,))
+    else:
+        cur.execute("SELECT sectionid, sectionname, isactive FROM sections WHERE programyearlevelid = %s AND "
+                    + _sec_term_sql('sections', '%s'), (pyl_id, _section_term_for_pyl(cur, pyl_id, sem_type)))
     return _pick_section_by_name(cur.fetchall() or [], name)
+
+
+def _section_term_for_pyl(cur, pyl_id, sem_type):
+    """sections.semestertype for a section under program_yearlevel `pyl_id` in semester
+    `sem_type`: that semester in a sections-per-semester AY, '' otherwise."""
+    cur.execute("SELECT academicyearid FROM program_yearlevel WHERE programyearlevelid = %s", (pyl_id,))
+    r = cur.fetchone()
+    ay = (r['academicyearid'] if isinstance(r, dict) else r[0]) if r else None
+    return _section_term(cur, ay, sem_type)
 
 
 def _section_start_sem_for(sem_type):
@@ -7897,6 +7911,78 @@ def _mark_section_start_sem(cur, section_id, sem_type):
     """, (sem, section_id, sem))
 
 
+# ── Sections per semester ─────────────────────────────────────────────────────────
+# An Academic Year with academicyear.sections_per_semester (every AY created from Dec 2026
+# on) gives each semester its own section list: sections.semestertype = that semester.
+# Older AYs keep whole-AY sections (semestertype = ''), used by every semester as before.
+_BRIDGING_SECTION_SUFFIX = 'LQBRANCH'      # Bridging default section: '{program}-{year}-LQBRANCH'
+
+
+def _ay_sections_per_semester(cur, ay_id):
+    """True when this Academic Year gives each semester its own section list."""
+    if not ay_id:
+        return False
+    cur.execute("SELECT sections_per_semester FROM academicyear WHERE academicyearid = %s", (ay_id,))
+    r = cur.fetchone()
+    if not r:
+        return False
+    return bool(r['sections_per_semester'] if isinstance(r, dict) else r[0])
+
+
+def _section_term(cur, ay_id, sem_type):
+    """sections.semestertype for a section added for (AY, semester): that semester in a
+    sections-per-semester AY, '' (the whole AY) otherwise."""
+    sem = _section_start_sem_for(sem_type)
+    return sem if (sem and _ay_sections_per_semester(cur, ay_id)) else ''
+
+
+def _sec_term_sql(alias, sem_sql):
+    """SQL condition: section `alias` is offered in semester `sem_sql` (a placeholder or a
+    column) — its own semester's section, or a whole-AY one ('')."""
+    return f"({alias}.semestertype = '' OR {alias}.semestertype = {sem_sql})"
+
+
+def _ensure_semester_sections(cur, ay_id):
+    """Sections-per-semester AY: every semester of it starts from zero with, for each of the
+    AY's program year levels that has NO section in that semester yet, one default section
+    '{program}-{year}' and — when that year level has Bridging subjects in THAT semester
+    (_bridging_year_levels) — one Bridging section '{program}-{year}-LQBRANCH' (With
+    Bridging). A semester that already has sections is left alone, so renamed or extra
+    sections stay. Returns the number of sections created."""
+    cur.execute("""SELECT semestertype FROM semester
+                   WHERE academicyearid = %s AND semestertype IS NOT NULL ORDER BY semestertype""", (ay_id,))
+    sems = [s for s in ((r['semestertype'] if isinstance(r, dict) else r[0]) for r in cur.fetchall())
+            if _section_start_sem_for(s)]
+    cur.execute("""SELECT programyearlevelid, programcode, yearlevel FROM program_yearlevel
+                   WHERE academicyearid = %s""", (ay_id,))
+    pyls = [dict(r) if isinstance(r, dict) else
+            {'programyearlevelid': r[0], 'programcode': r[1], 'yearlevel': r[2]} for r in cur.fetchall()]
+    if not sems or not pyls:
+        return 0
+    cur.execute("""SELECT DISTINCT programyearlevelid, semestertype FROM sections
+                   WHERE programyearlevelid = ANY(%s)""", ([p['programyearlevelid'] for p in pyls],))
+    have = {((r['programyearlevelid'], r['semestertype']) if isinstance(r, dict) else (r[0], r[1]))
+            for r in cur.fetchall()}
+    created = 0
+    for sem in sems:
+        bridging = _bridging_year_levels(cur, ay_id, semester=sem)
+        for p in pyls:
+            if (p['programyearlevelid'], sem) in have:
+                continue
+            base = f"{p['programcode']}-{p['yearlevel']}"
+            names = [(base, False)]
+            if int(p['yearlevel']) in bridging.get(str(p['programcode']).upper(), set()):
+                names.append((f"{base}-{_BRIDGING_SECTION_SUFFIX}", True))
+            for name, with_bridging in names:
+                cur.execute("""
+                    INSERT INTO sections (programyearlevelid, sectionname, isactive, withbridging, semestertype)
+                    VALUES (%s, %s, TRUE, %s, %s)
+                    ON CONFLICT (programyearlevelid, sectionname, semestertype) DO NOTHING
+                """, (p['programyearlevelid'], name, with_bridging, sem))
+                created += cur.rowcount or 0
+    return created
+
+
 def _ensure_default_sections(cur, ay_id):
     """
     For every program_yearlevel row under ay_id that has NO sections at all,
@@ -7905,9 +7991,13 @@ def _ensure_default_sections(cur, ay_id):
     so there's no separate naming-prefix setting to honor here.
     Uses SAVEPOINT so a single conflict never aborts the outer transaction.
     Returns the number of sections created.
+    A sections-per-semester AY gets each semester's own list instead
+    (_ensure_semester_sections).
     """
     if not ay_id:
         return 0
+    if _ay_sections_per_semester(cur, ay_id):
+        return _ensure_semester_sections(cur, ay_id)
     cur.execute("""
         SELECT pyl.programyearlevelid,
                pyl.programcode,
@@ -7929,7 +8019,7 @@ def _ensure_default_sections(cur, ay_id):
             cur.execute("""
                 INSERT INTO sections (programyearlevelid, sectionname, isactive)
                 VALUES (%s, %s, TRUE)
-                ON CONFLICT (programyearlevelid, sectionname) DO NOTHING
+                ON CONFLICT (programyearlevelid, sectionname, semestertype) DO NOTHING
             """, (pyl_id, prefix))
             cur.execute("RELEASE SAVEPOINT sec_default")
             created += 1
@@ -8061,7 +8151,7 @@ def curriculum():
                pyl.academicyearid   AS school_ay,
                pyl.startacademicyear,
                pyl.yearlevel AS year_level,
-               GREATEST(COUNT(sec.sectionid), 1) AS numberofsections,
+               GREATEST(COUNT(DISTINCT sec.sectionname), 1) AS numberofsections,   -- one per name (per-semester AYs repeat it)
                COALESCE(STRING_AGG(DISTINCT sec.sectionname, ', '), '') AS section_names
         FROM program_yearlevel pyl
         JOIN programs p ON pyl.programcode = p.programcode
@@ -9644,6 +9734,7 @@ def _sch_unscheduled_rows(cur, ay_ids, sem_types, programs, year_levels, rows, t
         return []
     from scheduler import REGULAR_CURRICULUM_SQL
     where, args = ["sec.isactive IS NOT FALSE", "pyl.isactive IS NOT FALSE",
+                   _sec_term_sql('sec', 'sem.semestertype'),     # a semester's own sections only
                    f"ay.academicyearid IN ({','.join(['%s'] * len(ay_ids))})"], list(ay_ids)
     if sem_types:
         where.append(f"sem.semestertype IN ({','.join(['%s'] * len(sem_types))})"); args.extend(sem_types)
@@ -14101,8 +14192,10 @@ def _resolve_historical_section(cur, course_raw, ay_id, create=False, manual_pro
         return result
 
     sec_name = course[:100]
+    # A sections-per-semester AY: the import's semester's own sections ('' otherwise).
+    sec_term = _section_term_for_pyl(cur, pyl_id, sem_type)
     # 'BSIT1' / 'BSIT 1' / 'BSIT-1' are one section (see _section_name_key).
-    sec_row = _find_section_like(cur, pyl_id, sec_name)
+    sec_row = _find_section_like(cur, pyl_id, sec_name, sem_type)
     if sec_row:
         result['sectionid']     = sec_row['sectionid']
         result['status']        = 'existing'
@@ -14118,11 +14211,11 @@ def _resolve_historical_section(cur, course_raw, ay_id, create=False, manual_pro
     try:
         cur.execute("SAVEPOINT hist_sec_create")
         cur.execute("""
-            INSERT INTO sections (programyearlevelid, sectionname, isactive, start_semestertype)
-            VALUES (%s, %s, TRUE, %s)
-            ON CONFLICT (programyearlevelid, sectionname) DO NOTHING
+            INSERT INTO sections (programyearlevelid, sectionname, isactive, start_semestertype, semestertype)
+            VALUES (%s, %s, TRUE, %s, %s)
+            ON CONFLICT (programyearlevelid, sectionname, semestertype) DO NOTHING
             RETURNING sectionid
-        """, (pyl_id, sec_name, _section_start_sem_for(sem_type)))
+        """, (pyl_id, sec_name, _section_start_sem_for(sem_type), sec_term))
         _sr2 = cur.fetchone()
         cur.execute("RELEASE SAVEPOINT hist_sec_create")
         if _sr2:
@@ -14133,9 +14226,9 @@ def _resolve_historical_section(cur, course_raw, ay_id, create=False, manual_pro
         print(f'[_resolve_historical_section] section create failed for {sec_name!r} under pyl={pyl_id}: {_sece}')
         cur.execute("""
             SELECT sectionid FROM sections
-            WHERE programyearlevelid = %s AND UPPER(sectionname) = UPPER(%s)
+            WHERE programyearlevelid = %s AND UPPER(sectionname) = UPPER(%s) AND semestertype = %s
             LIMIT 1
-        """, (pyl_id, sec_name))
+        """, (pyl_id, sec_name, sec_term))
         _sr3 = cur.fetchone()
         if _sr3:
             result['sectionid'] = _sr3['sectionid']
@@ -14490,19 +14583,23 @@ def import_schedule():
 
                     # 3. Find or create section
                     if not sec_id and _pyl_id:
+                        # A sections-per-semester AY: only this import's semester's sections.
+                        _sec_term = _section_term_for_pyl(cur, _pyl_id, sem_type)
                         # Pass 0: match by course column value (e.g. "BSIT 2", "DCPET 3"),
                         # ignoring spaces/dashes ("BSIT2" = "BSIT-2") — see _section_name_key.
                         if _course_col:
-                            _sr = _find_section_like(cur, _pyl_id, _course_col)
+                            _sr = _find_section_like(cur, _pyl_id, _course_col, sem_type)
                             sec_id = _sr['sectionid'] if _sr else None
                             if sec_id:
                                 _mark_section_start_sem(cur, sec_id, sem_type)
                         # Pass 1: any active section under this program_yearlevel
                         if not sec_id:
-                            cur.execute("SELECT sectionid FROM sections WHERE programyearlevelid=%s AND isactive=TRUE ORDER BY sectionname LIMIT 1", (_pyl_id,))
+                            cur.execute("SELECT sectionid FROM sections WHERE programyearlevelid=%s AND isactive=TRUE AND "
+                                        + _sec_term_sql('sections', '%s') + " ORDER BY sectionname LIMIT 1", (_pyl_id, _sec_term))
                             _sr = cur.fetchone(); sec_id = _sr['sectionid'] if _sr else None
                         if not sec_id:
-                            cur.execute("SELECT sectionid FROM sections WHERE programyearlevelid=%s ORDER BY sectionname LIMIT 1", (_pyl_id,))
+                            cur.execute("SELECT sectionid FROM sections WHERE programyearlevelid=%s AND "
+                                        + _sec_term_sql('sections', '%s') + " ORDER BY sectionname LIMIT 1", (_pyl_id, _sec_term))
                             _sr = cur.fetchone(); sec_id = _sr['sectionid'] if _sr else None
                         if not sec_id:
                             # Prefer course column value as the section name; fall back to generic.
@@ -14511,17 +14608,17 @@ def import_schedule():
                             try:
                                 cur.execute("SAVEPOINT sec_create")
                                 cur.execute("""
-                                    INSERT INTO sections (programyearlevelid, sectionname, isactive, start_semestertype)
-                                    VALUES (%s, %s, TRUE, %s)
-                                    ON CONFLICT (programyearlevelid, sectionname) DO NOTHING
+                                    INSERT INTO sections (programyearlevelid, sectionname, isactive, start_semestertype, semestertype)
+                                    VALUES (%s, %s, TRUE, %s, %s)
+                                    ON CONFLICT (programyearlevelid, sectionname, semestertype) DO NOTHING
                                     RETURNING sectionid
-                                """, (_pyl_id, _sec_nm, _section_start_sem_for(sem_type)))
+                                """, (_pyl_id, _sec_nm, _section_start_sem_for(sem_type), _sec_term))
                                 _sr2 = cur.fetchone()
                                 cur.execute("RELEASE SAVEPOINT sec_create")
                                 if _sr2: sec_id = _sr2['sectionid']
                             except Exception:
                                 cur.execute("ROLLBACK TO SAVEPOINT sec_create")
-                                cur.execute("SELECT sectionid FROM sections WHERE programyearlevelid=%s AND UPPER(sectionname)=UPPER(%s) LIMIT 1", (_pyl_id, _sec_nm))
+                                cur.execute("SELECT sectionid FROM sections WHERE programyearlevelid=%s AND UPPER(sectionname)=UPPER(%s) AND semestertype=%s LIMIT 1", (_pyl_id, _sec_nm, _sec_term))
                                 _sr3 = cur.fetchone()
                                 if _sr3: sec_id = _sr3['sectionid']
 
@@ -16377,9 +16474,11 @@ def sis_import_confirm():
 
                 sec_id = None
                 if _pyl_id:
+                    # A sections-per-semester AY: only this import's semester's sections.
+                    _sec_term = _section_term_for_pyl(cur, _pyl_id, sem_type)
                     # Look for the specific section by name first, ignoring spaces/dashes
                     # ("BSIT1" = "BSIT 1" = "BSIT-1") — see _section_name_key.
-                    _sr = _find_section_like(cur, _pyl_id, _sec_nm)
+                    _sr = _find_section_like(cur, _pyl_id, _sec_nm, sem_type)
                     sec_id = _sr['sectionid'] if _sr else None
                     # Only an inactive section matched: a current/future import offers it
                     # this term, so reactivate it — its schedules would otherwise be hidden.
@@ -16394,11 +16493,11 @@ def sis_import_confirm():
                         try:
                             cur.execute("SAVEPOINT sec_create")
                             cur.execute("""
-                                INSERT INTO sections (programyearlevelid, sectionname, isactive, start_semestertype)
-                                VALUES (%s, %s, TRUE, %s)
-                                ON CONFLICT (programyearlevelid, sectionname) DO NOTHING
+                                INSERT INTO sections (programyearlevelid, sectionname, isactive, start_semestertype, semestertype)
+                                VALUES (%s, %s, TRUE, %s, %s)
+                                ON CONFLICT (programyearlevelid, sectionname, semestertype) DO NOTHING
                                 RETURNING sectionid
-                            """, (_pyl_id, _sec_nm, _section_start_sem_for(sem_type)))
+                            """, (_pyl_id, _sec_nm, _section_start_sem_for(sem_type), _sec_term))
                             _sr2 = cur.fetchone()
                             cur.execute("RELEASE SAVEPOINT sec_create")
                             if _sr2: created_sec += 1; sec_id = _sr2['sectionid']
@@ -16407,8 +16506,8 @@ def sis_import_confirm():
                         if not sec_id:
                             cur.execute("""
                                 SELECT sectionid FROM sections
-                                WHERE programyearlevelid=%s AND UPPER(sectionname)=UPPER(%s) LIMIT 1
-                            """, (_pyl_id, _sec_nm))
+                                WHERE programyearlevelid=%s AND UPPER(sectionname)=UPPER(%s) AND semestertype=%s LIMIT 1
+                            """, (_pyl_id, _sec_nm, _sec_term))
                             _sr3 = cur.fetchone()
                             if _sr3: sec_id = _sr3['sectionid']
 
@@ -23266,11 +23365,12 @@ def _curriculum_subject_sets(cur, program, curriculum_year, year_level, semester
     return regular, bridging
 
 
-def _bridging_year_levels(cur, academic_year_id, program=None):
+def _bridging_year_levels(cur, academic_year_id, program=None, semester=None):
     """{programcode: {yearlevel, ...}} — the year levels that HAVE Bridging subjects in
     the given AY: the program's WITH_BRIDGING curriculum for the same curriculum year as
     the year level's own (Regular) curriculum has IsBridging subjects at that year level.
-    Drives the "With Bridging" toggle in Program Management."""
+    Drives the "With Bridging" toggle in Program Management. With `semester` ('A'/'B'/'C'),
+    only bridging subjects of that semester count (a semester's Bridging section)."""
     sql = """
         SELECT DISTINCT UPPER(pyl.programcode) AS programcode, pyl.yearlevel
         FROM program_yearlevel pyl
@@ -23285,6 +23385,9 @@ def _bridging_year_levels(cur, academic_year_id, program=None):
     if program:
         sql += " AND UPPER(pyl.programcode) = UPPER(%s)"
         args.append(program)
+    if semester:
+        sql += " AND UPPER(cs.semester) = UPPER(%s)"
+        args.append(semester)
     cur.execute(sql, args)
     out = {}
     for r in cur.fetchall():
@@ -24772,13 +24875,16 @@ def api_manual_add_section():
             return jsonify({'success': False, 'error':
                 f'{program} Year {year_level} is not active for this academic year.'}), 400
         pyl_id = pyl['programyearlevelid']
-        # Same name (any letter case, ignoring spaces) in this program + year level + AY.
+        # Sections-per-semester AY: the section belongs to the Editor's semester.
+        term = _section_term(cur, ay_id, data.get('semester'))
+        # Same name (any letter case, ignoring spaces) in this program + year level + AY
+        # (+ semester, for a sections-per-semester AY).
         cur.execute("""
             SELECT sectionid, sectionname, isactive FROM sections
-            WHERE programyearlevelid = %s
+            WHERE programyearlevelid = %s AND semestertype = %s
               AND LOWER(REPLACE(sectionname, ' ', '')) = LOWER(REPLACE(%s, ' ', ''))
             LIMIT 1
-        """, (pyl_id, name))
+        """, (pyl_id, term, name))
         dup = cur.fetchone()
         if dup and dup['isactive']:
             return jsonify({'success': False, 'error':
@@ -24788,10 +24894,10 @@ def api_manual_add_section():
                         (dup['sectionid'],))
         else:
             cur.execute("""
-                INSERT INTO sections (programyearlevelid, sectionname, isactive, withbridging)
-                VALUES (%s, %s, TRUE, FALSE)
+                INSERT INTO sections (programyearlevelid, sectionname, isactive, withbridging, semestertype)
+                VALUES (%s, %s, TRUE, FALSE, %s)
                 RETURNING sectionid, sectionname
-            """, (pyl_id, name))
+            """, (pyl_id, name, term))
         row = cur.fetchone()
         conn.commit()
         write_activity_log('Added Section',
@@ -25632,6 +25738,7 @@ def _dashboard_publish_progress(cur):
                   AND sec.isactive = TRUE AND p.isactive = TRUE
                   AND pyl.isactive IS DISTINCT FROM FALSE
                   AND (sec.start_semestertype IS NULL OR sec.start_semestertype <= %(st)s)
+                  AND """ + _sec_term_sql('sec', '%(st)s') + """
             ) x
         """, {'sem': term['semesterid'], 'ay': term['academicyearid'], 'st': term['semestertype']})
         r = cur.fetchone()
@@ -28142,7 +28249,7 @@ def admin_curriculum():
                pyl.curriculumid,
                c.curriculumcode,
                pyl.isactive,
-               GREATEST(COUNT(DISTINCT sec.sectionid) FILTER (WHERE sec.isactive = TRUE), 1) AS section_count,
+               GREATEST(COUNT(DISTINCT sec.sectionname) FILTER (WHERE sec.isactive = TRUE), 1) AS section_count,   -- one per name
                COALESCE(STRING_AGG(DISTINCT sec.sectionname, ', ') FILTER (WHERE sec.isactive = TRUE), '') AS section_names
         FROM program_yearlevel pyl
         JOIN programs   p ON p.programcode  = pyl.programcode
@@ -30477,6 +30584,12 @@ def admin_program_management():
             else (_active_sem_type or (mgmt_sem_options[0]['id'] if mgmt_sem_options else None))
         )
 
+        # Sections-per-semester AY: the panel manages the selected semester's own sections
+        # (its Sections list, counts and Bridging availability follow the semester picker).
+        # Other AYs: every section is whole-AY (''), so the same filter shows them all.
+        pm_per_sem = _ay_sections_per_semester(cur, selected_mgmt_ay)
+        pm_sem = (selected_mgmt_sem or '') if pm_per_sem else ''
+
         # ── Program list ──────────────────────────────────────
         cur.execute("""
             SELECT p.programcode, p.programname,
@@ -30486,7 +30599,8 @@ def admin_program_management():
                    COUNT(DISTINCT c.curriculumid)                                    AS curr_count,
                    COUNT(DISTINCT pyl.programyearlevelid) FILTER (WHERE pyl.isactive = TRUE) AS offering_count,
                    COUNT(DISTINCT pyl.programyearlevelid)                            AS yearlevel_count,
-                   COUNT(DISTINCT sec.sectionid) FILTER (WHERE sec.isactive = TRUE AND pyl.academicyearid = %s) AS section_count,
+                   COUNT(DISTINCT sec.sectionid) FILTER (WHERE sec.isactive = TRUE AND pyl.academicyearid = %s
+                                                          AND """ + _sec_term_sql('sec', '%s') + """) AS section_count,
                    EXISTS (
                        SELECT 1 FROM schedule sc2
                        JOIN sections sec2          ON sec2.sectionid           = sc2.sectionid
@@ -30499,7 +30613,7 @@ def admin_program_management():
             LEFT JOIN sections          sec ON sec.programyearlevelid = pyl.programyearlevelid
             GROUP  BY p.programcode, p.programname, p.programtype, p.isactive, p.numyearlevel
             ORDER  BY p.programname
-        """, (selected_mgmt_ay,))
+        """, (selected_mgmt_ay, pm_sem))
         programs_mgmt = to_dict(cur)
 
         # Show only sections that belong to the selected Program Management AY
@@ -30520,14 +30634,17 @@ def admin_program_management():
             JOIN   programs p    ON pyl.programcode = p.programcode
             WHERE  p.isactive = TRUE
               AND  pyl.academicyearid = %s
+              AND  """ + _sec_term_sql('sec', '%s') + """
             ORDER  BY pyl.programcode, pyl.yearlevel, sec.sectionname
-        """, (selected_mgmt_ay,))
+        """, (selected_mgmt_ay, pm_sem))
         sections_mgmt = to_dict(cur)
 
-        # Year levels that have Bridging subjects this AY — the Add/Edit Section dialogs
-        # offer "With Bridging" only for these.
+        # Year levels that have Bridging subjects this AY (this semester, for a
+        # sections-per-semester AY) — the Add/Edit Section dialogs offer "With Bridging"
+        # only for these.
         bridging_years = {prog: sorted(yls) for prog, yls in
-                          _bridging_year_levels(cur, selected_mgmt_ay).items()} if selected_mgmt_ay else {}
+                          _bridging_year_levels(cur, selected_mgmt_ay, semester=(pm_sem or None)).items()
+                          } if selected_mgmt_ay else {}
 
         # Per-program year-level management — pick the selected-AY PYL row per program+yearlevel.
         # Section counts are scoped to that same AY (not spanning all historical AYs).
@@ -30537,7 +30654,7 @@ def admin_program_management():
                     programyearlevelid, programcode, yearlevel, isactive,
                     startacademicyear, academicyearid
                 FROM program_yearlevel
-                WHERE academicyearid = %s
+                WHERE academicyearid = %(ay)s
                 ORDER BY programcode, yearlevel, startacademicyear DESC NULLS LAST
             )
             SELECT
@@ -30552,15 +30669,17 @@ def admin_program_management():
                     FROM sections sec
                     WHERE sec.programyearlevelid = pl.programyearlevelid
                       AND sec.isactive = TRUE
+                      AND """ + _sec_term_sql('sec', '%(sem)s') + """
                 ) AS active_section_count,
                 (
                     SELECT COUNT(sec.sectionid)
                     FROM sections sec
                     WHERE sec.programyearlevelid = pl.programyearlevelid
+                      AND """ + _sec_term_sql('sec', '%(sem)s') + """
                 ) AS total_section_count
             FROM pyl_active pl
             ORDER BY pl.programcode, pl.yearlevel
-        """, (selected_mgmt_ay,))
+        """, {'ay': selected_mgmt_ay, 'sem': pm_sem})
         prog_yearlevel_mgmt = to_dict(cur)
 
         return render_template('admin/program_management_admin.html',
@@ -30572,7 +30691,9 @@ def admin_program_management():
                                mgmt_ay_options=mgmt_ay_options,
                                selected_mgmt_ay=selected_mgmt_ay,
                                mgmt_sem_options=mgmt_sem_options,
-                               selected_mgmt_sem=selected_mgmt_sem)
+                               selected_mgmt_sem=selected_mgmt_sem,
+                               pm_per_sem=pm_per_sem,
+                               pm_sem=pm_sem)
     except Exception as e:
         flash(f"Error loading program management: {_public_error(e)}", "error")
         return redirect(url_for('admin_dashboard'))
@@ -31159,9 +31280,13 @@ def upsert_ay():
         if is_new:
             # New academic year starts as 'Upcoming'
             cur.execute("""
-                INSERT INTO AcademicYear (AcademicYearID, YearStart, YearEnd, IsActive, status)
-                VALUES (%s, %s, %s, FALSE, 'Upcoming')
+                INSERT INTO AcademicYear (AcademicYearID, YearStart, YearEnd, IsActive, status,
+                                          sections_per_semester)
+                VALUES (%s, %s, %s, FALSE, 'Upcoming', TRUE)
             """, (ay_id, int(y_start), int(y_end)))
+            # TRUE: each semester of a new AY starts with its own fresh section list —
+            # 1 per year level + a Bridging one where that semester has bridging subjects
+            # (_ensure_semester_sections, below). Existing AYs keep whole-AY sections.
         else:
             # Update existing academic year (keep current status)
             cur.execute("""
@@ -31183,8 +31308,9 @@ def upsert_ay():
 
         conn.commit()
 
-        # Auto-create program_yearlevel rows + default sections for new AYs
-        if is_new:
+        # Auto-create program_yearlevel rows + default sections for new AYs (and, for a
+        # sections-per-semester AY, any semester still without its section list).
+        if is_new or _ay_sections_per_semester(cur, ay_id):
             try:
                 _pyl_cur = conn.cursor(cursor_factory=RealDictCursor)
                 _auto_setup_program_yearlevels(_pyl_cur)
@@ -31784,6 +31910,9 @@ def settings_update_program_yearlevel():
         prog_code = pyl_row['programcode']
         yearlevel = pyl_row['yearlevel']
         ref_ay_id = pyl_row['academicyearid']
+        # Sections-per-semester AY: the count applies to the semester being managed ('' =
+        # the whole AY's sections, every other AY).
+        term      = _section_term(cur, ref_ay_id, request.form.get('mgmt_sem'))
         # Sections are freely renamed afterward in the Sections panel, so this is
         # only ever a starting default — not a persisted per-year-level setting.
         prefix    = f"{prog_code}-{yearlevel}"
@@ -31809,17 +31938,23 @@ def settings_update_program_yearlevel():
             # Sync sections to match target count (num_sections >= 1 is already
             # enforced above). First section = "{prog}-{yl}", each additional one
             # appends "-1", "-2", ... (e.g. "BSJ-1", "BSJ-1-1").
-            target_names = [prefix] + [f"{prefix}-{i+1}" for i in range(num_sections - 1)]
-            cur.execute("SELECT sectionid, sectionname FROM sections WHERE programyearlevelid=%s", (pyl_id,))
-            existing = cur.fetchall()
-            existing_names = {r['sectionname'] for r in existing}
+            # Bridging sections ("With Bridging") are never renamed / removed by the count:
+            # active ones count toward it, the rest are Regular sections.
+            cur.execute("""SELECT sectionid, sectionname, isactive, withbridging FROM sections
+                           WHERE programyearlevelid=%s AND semestertype=%s""", (pyl_id, term))
+            existing_all = cur.fetchall()
+            n_bridging = sum(1 for r in existing_all if r['withbridging'] and r['isactive'])
+            existing = [r for r in existing_all if not r['withbridging']]
+            n_regular = max(1, num_sections - n_bridging)
+            target_names = [prefix] + [f"{prefix}-{i+1}" for i in range(n_regular - 1)]
+            existing_names = {r['sectionname'] for r in existing_all}
             for name in target_names:
                 if name not in existing_names:
                     cur.execute("""
-                        INSERT INTO sections (programyearlevelid, sectionname, isactive)
-                        VALUES (%s, %s, TRUE)
-                        ON CONFLICT (programyearlevelid, sectionname) DO NOTHING
-                    """, (pyl_id, name))
+                        INSERT INTO sections (programyearlevelid, sectionname, isactive, semestertype)
+                        VALUES (%s, %s, TRUE, %s)
+                        ON CONFLICT (programyearlevelid, sectionname, semestertype) DO NOTHING
+                    """, (pyl_id, name, term))
             for sec in existing:
                 if sec['sectionname'] in target_names:
                     # Reactivate sections that match the target naming (e.g. this
@@ -31862,11 +31997,12 @@ def settings_update_program_yearlevel():
         else:
             cur.execute("UPDATE programs SET isactive=TRUE WHERE programcode=%s", (prog_code,))
 
-        # Return updated sections
+        # Return updated sections (the managed semester's, for a sections-per-semester AY)
         cur.execute("""
-            SELECT sectionid, sectionname, isactive
-            FROM sections WHERE programyearlevelid=%s ORDER BY sectionname
-        """, (pyl_id,))
+            SELECT sectionid, sectionname, isactive, withbridging
+            FROM sections WHERE programyearlevelid=%s AND """ + _sec_term_sql('sections', '%s') + """
+            ORDER BY sectionname
+        """, (pyl_id, term))
         sections = [dict(r) for r in cur.fetchall()]
         active_count = sum(1 for s in sections if s['isactive'])
 
@@ -31958,26 +32094,30 @@ def settings_add_section():
                 return redirect(url_for('admin_program_management'))
 
         pyl_id = pyl_row['programyearlevelid']
+        # Sections-per-semester AY: the section belongs to the semester being managed.
+        term = _section_term(cur, ay_id, request.form.get('mgmt_sem'))
 
-        # "With Bridging" only for a year level that actually has Bridging subjects.
-        if with_bridging and int(year_level) not in _bridging_year_levels(cur, ay_id, prog_code).get(prog_code, set()):
+        # "With Bridging" only for a year level that actually has Bridging subjects
+        # (in that semester, for a sections-per-semester AY).
+        if with_bridging and int(year_level) not in _bridging_year_levels(
+                cur, ay_id, prog_code, semester=(term or None)).get(prog_code, set()):
             flash(f"{prog_code} Year {year_level} has no Bridging subjects, so the section can't be With Bridging.", "error")
             return redirect(url_for('admin_program_management'))
 
-        # Duplicate check
+        # Duplicate check (within the same semester for a sections-per-semester AY)
         cur.execute("""
             SELECT 1 FROM sections
-            WHERE programyearlevelid = %s AND LOWER(sectionname) = LOWER(%s)
-        """, (pyl_id, section_name))
+            WHERE programyearlevelid = %s AND LOWER(sectionname) = LOWER(%s) AND semestertype = %s
+        """, (pyl_id, section_name, term))
         if cur.fetchone():
             conn.commit()
             flash(f"Section '{section_name}' already exists for Year {year_level}.", "warning")
         else:
             cur.execute("""
-                INSERT INTO sections (programyearlevelid, sectionname, isactive, withbridging)
-                VALUES (%s, %s, TRUE, %s)
-                ON CONFLICT (programyearlevelid, sectionname) DO NOTHING
-            """, (pyl_id, section_name, with_bridging))
+                INSERT INTO sections (programyearlevelid, sectionname, isactive, withbridging, semestertype)
+                VALUES (%s, %s, TRUE, %s, %s)
+                ON CONFLICT (programyearlevelid, sectionname, semestertype) DO NOTHING
+            """, (pyl_id, section_name, with_bridging, term))
             conn.commit()
             flash(f"Section '{section_name}' added for Year {year_level}"
                   f"{' (With Bridging)' if with_bridging else ''}.", "success")
@@ -32165,14 +32305,18 @@ def settings_edit_section():
             row = cur.fetchone()
             sid, sname, swb = row[0], row[1], bool(row[2])
         elif pyl_id:
-            # pyl_id is the actual programyearlevelid
+            # pyl_id is the actual programyearlevelid; a sections-per-semester AY puts the
+            # new section in the semester being managed.
+            cur.execute("SELECT academicyearid FROM program_yearlevel WHERE programyearlevelid = %s", (int(pyl_id),))
+            _pyl_ay = cur.fetchone()
+            term = _section_term(cur, _pyl_ay[0] if _pyl_ay else None, request.form.get('mgmt_sem'))
             cur.execute("""
-                INSERT INTO sections (programyearlevelid, sectionname, isactive)
-                VALUES (%s, %s, TRUE)
-                ON CONFLICT (programyearlevelid, sectionname) DO UPDATE
+                INSERT INTO sections (programyearlevelid, sectionname, isactive, semestertype)
+                VALUES (%s, %s, TRUE, %s)
+                ON CONFLICT (programyearlevelid, sectionname, semestertype) DO UPDATE
                     SET sectionname = EXCLUDED.sectionname
                 RETURNING sectionid, sectionname, withbridging
-            """, (int(pyl_id), new_name))
+            """, (int(pyl_id), new_name, term))
             row = cur.fetchone()
             sid, sname, swb = row[0], row[1], bool(row[2])
         else:
@@ -32327,7 +32471,7 @@ def settings_add_offering():
                     cur.execute("""
                         INSERT INTO sections (programyearlevelid, sectionname, isactive)
                         VALUES (%s, %s, TRUE)
-                        ON CONFLICT (programyearlevelid, sectionname) DO NOTHING
+                        ON CONFLICT (programyearlevelid, sectionname, semestertype) DO NOTHING
                         RETURNING sectionid
                     """, (pyl_id, sec_name))
                     row = cur.fetchone()
@@ -32488,7 +32632,7 @@ def settings_edit_offering():
                             cur.execute("""
                                 INSERT INTO sections (programyearlevelid, sectionname, isactive)
                                 VALUES (%s, %s, TRUE)
-                                ON CONFLICT (programyearlevelid, sectionname) DO NOTHING
+                                ON CONFLICT (programyearlevelid, sectionname, semestertype) DO NOTHING
                             """, (ao_id, sec_name))
                             if cur.rowcount > 0:
                                 inserted += 1
@@ -34686,6 +34830,7 @@ def report_class_schedule_sections():
         return redirect(url_for('login'))
 
     ay_ids      = request.args.getlist('ay_ids')
+    sem_types   = [s for s in (_section_start_sem_for(v) for v in request.args.getlist('sem_types')) if s]
     programs    = request.args.getlist('programs')
     year_levels = request.args.getlist('year_levels')
 
@@ -34695,6 +34840,10 @@ def report_class_schedule_sections():
         f, p = ["sec.isactive IS NOT FALSE"], []
         if ay_ids:
             f.append(f"pyl.academicyearid IN ({','.join(['%s']*len(ay_ids))})"); p.extend(ay_ids)
+        if sem_types:
+            # Sections-per-semester AYs: the ticked semesters' own sections (+ whole-AY ones).
+            f.append(f"(sec.semestertype = '' OR sec.semestertype IN ({','.join(['%s']*len(sem_types))}))")
+            p.extend(sem_types)
         if programs:
             f.append(f"UPPER(pyl.programcode) IN ({','.join(['%s']*len(programs))})"); p.extend([pr.upper() for pr in programs])
         if year_levels:
@@ -40165,8 +40314,11 @@ def _insert_batch(cur, schedule_data, semester_id, target_status, version_number
               AND pyl.academicyearid = (
                   SELECT academicyearid FROM public.semester WHERE semesterid = %s LIMIT 1
               )
+              AND """ + _sec_term_sql(
+                  'sec', '(SELECT semestertype FROM public.semester WHERE semesterid = %s LIMIT 1)') + """
+            ORDER BY (sec.semestertype = '') , sec.sectionname
             LIMIT 1
-        """, (program, year_level, semester_id))
+        """, (program, year_level, semester_id, semester_id))
         sec_res = cur.fetchone()
         section_id = sec_res['sectionid'] if sec_res else None
     if not section_id:
@@ -46636,6 +46788,9 @@ def api_sections_by_program():
         if _sem:
             where.append("(sec.start_semestertype IS NULL OR sec.start_semestertype <= %s)")
             params.append(_sem)
+            # Sections-per-semester AYs: only that semester's own sections (+ whole-AY ones).
+            where.append(_sec_term_sql('sec', '%s'))
+            params.append(_sem)
 
         sql = """
             SELECT DISTINCT sec.sectionid, sec.sectionname,
@@ -46746,6 +46901,39 @@ def _run_startup_migrations():
 
     _step('sm_pyl_col', [
         "ALTER TABLE program_yearlevel ADD COLUMN IF NOT EXISTS section_naming_format VARCHAR(30)",
+    ])
+
+    # Sections per semester: an Academic Year created from now on starts every semester with
+    # a fresh section list (1 per year level + a Bridging one where that semester has bridging
+    # subjects — see _ensure_default_sections). sections.semestertype is the ONE semester
+    # ('A'/'B'/'C') such a section belongs to; '' = a whole-AY section (every existing one).
+    # The same name may then exist once per semester: the one-name-per-year-level UNIQUE
+    # is replaced by (programyearlevelid, sectionname, semestertype). The old rule is found
+    # by its columns, not its name (the live DB calls it uq_sections, schema.sql uq_section).
+    # Only touches the table when the old rule is still there — no lock otherwise.
+    _step('sm_section_semester', [
+        "ALTER TABLE academicyear ADD COLUMN IF NOT EXISTS sections_per_semester BOOLEAN NOT NULL DEFAULT FALSE",
+        "ALTER TABLE sections ADD COLUMN IF NOT EXISTS semestertype VARCHAR(1) NOT NULL DEFAULT ''",
+        """
+        DO $$
+        DECLARE r record;
+        BEGIN
+            FOR r IN SELECT conname FROM pg_constraint
+                     WHERE conrelid = 'public.sections'::regclass AND contype = 'u'
+                       AND pg_get_constraintdef(oid) = 'UNIQUE (programyearlevelid, sectionname)'
+            LOOP
+                EXECUTE format('ALTER TABLE public.sections DROP CONSTRAINT %I', r.conname);
+            END LOOP;
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                WHERE conrelid = 'public.sections'::regclass AND contype = 'u'
+                  AND pg_get_constraintdef(oid) = 'UNIQUE (programyearlevelid, sectionname, semestertype)'
+            ) THEN
+                ALTER TABLE public.sections
+                    ADD CONSTRAINT uq_section UNIQUE (programyearlevelid, sectionname, semestertype);
+            END IF;
+        END $$;
+        """,
     ])
 
     # Semester a section starts in within its academic year (A=1st, B=2nd, C=Summer).

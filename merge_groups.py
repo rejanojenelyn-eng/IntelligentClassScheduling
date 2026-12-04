@@ -1985,6 +1985,8 @@ def _load_offered(cur, semesterid):
             JOIN public.program_yearlevel pyl ON sec.programyearlevelid = pyl.programyearlevelid
             JOIN sem ON pyl.academicyearid = sem.academicyearid
             LEFT JOIN public.curriculum c ON c.curriculumid = pyl.curriculumid
+            -- a sections-per-semester AY: only this semester's own sections ('' = whole AY)
+            WHERE sec.semestertype = '' OR sec.semestertype = sem.semestertype
         ), curr AS (
             SELECT s.sectionid, s.curriculumid FROM secs s WHERE s.curriculumid IS NOT NULL
             UNION
