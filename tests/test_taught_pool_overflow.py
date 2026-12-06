@@ -64,10 +64,13 @@ def test_history_is_a_preference_a_qualified_instructor_with_room_takes_the_over
         assert 'PSYC' in who.values(), (seed, who)
 
 
-def test_history_instructor_kept_when_no_qualified_instructor_has_room():
-    # A domain-locked instructor (PE) is not qualified for CMPE: with nobody qualified
-    # and with capacity, the history instructor is kept and HC9 reports the overload.
+def test_instructor_tba_when_no_qualified_instructor_has_room():
+    # A domain-locked instructor (PE) is not qualified for CMPE. HIST (6 h) fits two of
+    # the three 3-h subjects; with nobody qualified and with capacity left, the third
+    # is left instructor-TBA -- never an HC9 overload, never the mismatched PE1.
     fmap = {'HIST': _fac('HIST', 'Computer Engineering', load=6),
             'PE1': _fac('PE1', 'Physical Education')}
     for seed in range(10):
-        assert set(_build(fmap, {}, seed).values()) == {'HIST'}
+        who = list(_build(fmap, {}, seed).values())
+        assert 'PE1' not in who, (seed, who)
+        assert who.count('HIST') == 2 and who.count(None) == 1, (seed, who)

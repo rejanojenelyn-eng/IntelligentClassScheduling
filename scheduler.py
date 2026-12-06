@@ -191,6 +191,38 @@ def is_laboratory_room_type(room_type) -> bool:
     return (room_type or '').strip().lower() == 'laboratory'
 
 
+def room_pools_for_part(rooms, is_lab: bool, enforce_lab_rooms: bool):
+    """(primary, overflow) rooms to try for one class part, so every room is checked
+    before a class is left without one -- and never in a way that breaks a hard rule.
+
+    * Lab part with HC13 on: Laboratory rooms only, no overflow (a lab in a Lecture
+      room breaks HC13). With no Laboratory room at all, every room (as before).
+    * Lab part with HC13 off: every room.
+    * Lecture part: Lecture rooms first; Laboratory rooms are the overflow, used only
+      when no Lecture room is free (no hard constraint keeps a lecture out of a lab).
+    """
+    rooms = list(rooms or [])
+    labs = [r for r in rooms if is_laboratory_room_type(r.get('roomtype'))]
+    if is_lab:
+        return ((labs or rooms) if enforce_lab_rooms else rooms), []
+    lecture = [r for r in rooms if not is_laboratory_room_type(r.get('roomtype'))]
+    if not lecture:
+        return rooms, []
+    return lecture, labs
+
+
+# Builder placeholder for "instructor TBA": no qualified instructor with load capacity
+# is left, so the class gets a time and room but no instructor (never an HC9 overload
+# or a mismatched specialization). Non-designee, regular daytime window.
+_TBA_FACULTY = {'employeenumber': None, 'fullname': None, 'employeestatus': '',
+                'designationid': None, 'employeetype': {}, 'specializationname': ''}
+
+# Builder placeholder for "room TBA": every allowed room is taken at every time the
+# section and instructor are free, so the class gets no room instead of a
+# double-booked one (HC11).
+_TBA_ROOM = {'roomid': None, 'roomname': None, 'roomtype': ''}
+
+
 _SUBJ_SPEC_MAP = [
     (
         ['COMP', 'INTE', 'ICTE', 'ITEC', 'ELEC IT', 'ELECT IT'],
@@ -4493,10 +4525,11 @@ class IntelligentScheduler:
 
         def _has_overlap(fac_id, days, start, end, room_id):
             for d in days:
-                for (fs, fe) in faculty_slots.get((fac_id, d), []):
+                for (fs, fe) in (faculty_slots.get((fac_id, d), []) if fac_id else ()):
                     if start < fe and end > fs:
                         return True
-                for (rs, re) in shared_rooms.blocking(room_slots.get((room_id, d), []), start, end):
+                for (rs, re) in (shared_rooms.blocking(room_slots.get((room_id, d), []), start, end)
+                                 if room_id is not None else ()):
                     if start < re and end > rs:
                         return True
                 # Section-level: no two subjects may share a time slot
@@ -4507,8 +4540,10 @@ class IntelligentScheduler:
 
         def _register(fac_id, days, start, end, room_id):
             for d in days:
-                faculty_slots[(fac_id, d)].append((start, end))
-                room_slots[(room_id, d)].append((start, end))
+                if fac_id:
+                    faculty_slots[(fac_id, d)].append((start, end))
+                if room_id is not None:
+                    room_slots[(room_id, d)].append((start, end))
                 section_slots[d].append((start, end))
 
         # Pre-seed occupancy for FULLY-locked genes (row left unchecked on the
@@ -4576,9 +4611,9 @@ class IntelligentScheduler:
                     return True  # no specialization on record → no restriction
                 return _spec_matches_subject(spec_name, sub['subjectcode'])
 
+            # Specialization is always considered: when nobody's specialization fits,
+            # the instructor is left TBA (below) instead of assigning a mismatched one.
             qualified_faculty = [f for f in faculty_list if _is_qualified(f)]
-            if not qualified_faculty:
-                qualified_faculty = faculty_list  # fallback when no match found
 
             # #9: Further filter to faculty who still have load capacity for this subject.
             # `hrs` is the subject's NOMINAL hours (no real day/time chosen yet).
@@ -4593,13 +4628,12 @@ class IntelligentScheduler:
                     _planned -= hrs   # this subject's hours are already reserved for fid
                 return load_capacity_ok(fac, _existing_load.get(fid), _planned + hrs)
 
-            with_capacity = [f for f in qualified_faculty if _has_load_capacity(f, nominal_hrs)]
-            if with_capacity:
-                qualified_faculty = with_capacity
-            # HC9 fallback: if every qualified faculty member has exhausted their load,
-            # keep the full set so the subject is still placed — the CSP validator will
-            # flag this as an HC9 violation and it will be visible as an error in the
-            # generator result instead of producing an unplaceable schedule.
+            # HC9: only instructors who still have load capacity are candidates. When
+            # every qualified instructor is full, nobody is overloaded -- the instructor
+            # is left TBA (see _TBA_FACULTY below) and the post-GA completeness repair
+            # (_refill_incomplete / _alt_faculty) fills it only with a qualified
+            # instructor who has capacity, else it stays TBA for the Academic Head.
+            qualified_faculty = [f for f in qualified_faculty if _has_load_capacity(f, nominal_hrs)]
 
             pref       = preferences.get(sub['subjectcode'], {})
             pref_fnum  = pref.get('faculty')
@@ -4720,6 +4754,11 @@ class IntelligentScheduler:
                     if same_spec:
                         taught_candidates, qualified_faculty = [], same_spec
                         pref_fnum = hist_fnum = wide_fnum = cross_fnum = None
+                    else:
+                        # Every qualified instructor is at their load limit: never
+                        # overload (HC9) -- leave the instructor TBA.
+                        taught_candidates, qualified_faculty = [], []
+                        pref_fnum = hist_fnum = wide_fnum = cross_fnum = None
                 taught_night_ok = [f for f in taught_candidates if _fits_locked_night(f)]
                 if taught_night_ok:
                     taught_candidates = taught_night_ok
@@ -4759,10 +4798,17 @@ class IntelligentScheduler:
                             and random.random() < 0.45):
                         chosen_fac = faculty_map[cross_fnum]
                     # P4 — any qualified faculty member (specialization-filtered, load-checked)
-                    if chosen_fac is None:
+                    if chosen_fac is None and qualified_faculty:
                         chosen_fac = random.choice(qualified_faculty)
+            # No qualified instructor with load capacity left: the class is still
+            # placed (time + room) but its instructor is TBA -- no HC9 overload and
+            # no mismatched specialization.
+            _fac_tba = chosen_fac is None
+            if _fac_tba:
+                chosen_fac = _TBA_FACULTY
             # #9: Track nominal hours committed within this schedule build
-            if nominal_hrs > 0 and (chosen_fac['employeenumber'], sub['subjectcode']) not in _lock_reserved:
+            if (nominal_hrs > 0 and not _fac_tba
+                    and (chosen_fac['employeenumber'], sub['subjectcode']) not in _lock_reserved):
                 _sched_units[chosen_fac['employeenumber']] += nominal_hrs
 
             # ── Determine parts (lecture only / lab only / both) ──
@@ -4800,16 +4846,11 @@ class IntelligentScheduler:
                 else:
                     valid_blks = get_blocks_for_hours(target_hrs, is_lab=is_lab_part)
 
-                # Room type — only filter by type when lab constraint is enabled
-                if is_lab_part and self._enforce_lab_rooms:
-                    req_type    = 'Laboratory'
-                    valid_rooms = [r for r in rooms if r['roomtype'] == 'Laboratory'] or list(rooms)
-                elif not is_lab_part:
-                    req_type    = 'Lecture'
-                    valid_rooms = [r for r in rooms if r['roomtype'] == 'Lecture'] or list(rooms)
-                else:
-                    req_type    = 'Lecture'
-                    valid_rooms = list(rooms)
+                # Rooms: the part's own type first (HC13: a lab only in a Laboratory
+                # room), then -- for a lecture only -- Laboratory rooms as overflow
+                # when every Lecture room is taken, so every allowed room is checked.
+                valid_rooms, overflow_rooms = room_pools_for_part(
+                    rooms, is_lab_part, self._enforce_lab_rooms)
                 # Unlocked pools, kept for when a CBR-retained room/time must be released.
                 _base_blks, _base_rooms = list(valid_blks), list(valid_rooms)
 
@@ -4841,6 +4882,7 @@ class IntelligentScheduler:
                     ) or {'roomid': _part_lock.get('room_id'), 'roomname': _part_lock.get('room', ''),
                           'roomtype': _part_lock.get('room_type', '')}
                     valid_rooms = [_locked_room_obj]
+                    overflow_rooms = []
                 if _schedule_locked:
                     valid_blks = [(_part_lock['start_time'], _part_lock['end_time'])]
                 # Separate Day / Time lock: keep that half, search the other.
@@ -4980,6 +5022,22 @@ class IntelligentScheduler:
                                         and _night_fits(chosen_fac, _days, _s, _e)):
                                     start_t, end_t, chosen_room, days_list = _s, _e, _r, _days
                                     break
+                    # Phase 2-overflow: every room of the part's own type is taken at
+                    # every standard time -- a lecture may use a free Laboratory room.
+                    if start_t is None and overflow_rooms:
+                        _ovf_ordered = list(overflow_rooms)
+                        random.shuffle(_ovf_ordered)
+                        for _s, _e in _blks_ordered:
+                            if start_t is not None:
+                                break
+                            for _r in _ovf_ordered:
+                                if start_t is not None:
+                                    break
+                                for _days in _candidate_days(_s, _e, _random=False):
+                                    if (not _has_overlap(chosen_fac['employeenumber'], _days, _s, _e, _r['roomid'])
+                                            and _night_fits(chosen_fac, _days, _s, _e)):
+                                        start_t, end_t, chosen_room, days_list = _s, _e, _r, _days
+                                        break
 
                 # Phase 2b-2d: before any blind placement (post-RCA, D2-D4):
                 #   2b  a CBR-retained room/time that leaves no free slot is only a
@@ -4998,14 +5056,20 @@ class IntelligentScheduler:
                         _alw = self._get_allowed_blocks_for_faculty(fac, blks)
                         _ord = ([(a, b) for (a, b, k) in _alw if k == 'regular']
                                 + [(a, b) for (a, b, k) in _alw if k != 'regular'])
-                        _rms = list(rms)
-                        random.shuffle(_rms)
-                        for _s, _e in _ord:
-                            for _r in _rms:
-                                for _days in _candidate_days(_s, _e, _random=False):
-                                    if (not _has_overlap(fac['employeenumber'], _days, _s, _e, _r['roomid'])
-                                            and _night_fits(fac, _days, _s, _e)):
-                                        return _s, _e, _r, _days
+                        # Own-type rooms at every time first, then (lecture only, when
+                        # the room is not locked) the Laboratory-room overflow.
+                        _stages = [list(rms)]
+                        if overflow_rooms and not _room_locked:
+                            _stages.append([r for r in overflow_rooms
+                                            if r['roomid'] not in {x['roomid'] for x in rms}])
+                        for _rms in _stages:
+                            random.shuffle(_rms)
+                            for _s, _e in _ord:
+                                for _r in _rms:
+                                    for _days in _candidate_days(_s, _e, _random=False):
+                                        if (not _has_overlap(fac['employeenumber'], _days, _s, _e, _r['roomid'])
+                                                and _night_fits(fac, _days, _s, _e)):
+                                            return _s, _e, _r, _days
                         return None
 
                     _found = None
@@ -5013,6 +5077,8 @@ class IntelligentScheduler:
                         _rel_room, _rel_sched = _room_locked, _schedule_locked
                         if _rel_room:
                             valid_rooms, _room_locked = list(_base_rooms), False
+                            overflow_rooms = room_pools_for_part(
+                                rooms, is_lab_part, self._enforce_lab_rooms)[1]
                         if _rel_sched:
                             valid_blks, _schedule_locked, _locked_days = list(_base_blks), False, None
                         _found = _search_slot(chosen_fac, valid_blks, valid_rooms)
@@ -5042,32 +5108,50 @@ class IntelligentScheduler:
                             if _found:
                                 _old = chosen_fac['employeenumber']
                                 if nominal_hrs > 0:
-                                    if (_old, sub['subjectcode']) in _lock_reserved:
-                                        _lock_reserved.discard((_old, sub['subjectcode']))
-                                    _sched_units[_old] -= nominal_hrs
+                                    if _old:   # an instructor TBA had no hours reserved
+                                        if (_old, sub['subjectcode']) in _lock_reserved:
+                                            _lock_reserved.discard((_old, sub['subjectcode']))
+                                        _sched_units[_old] -= nominal_hrs
                                     _sched_units[_af['employeenumber']] += nominal_hrs
                                 if _fac_lock:
                                     self._release_cbr_lock_flag(_fac_lock, 'faculty',
                                                                 'no free slot for the retained instructor')
                                 chosen_fac = _af
+                                _fac_tba = False
                                 break
                     if _found:
                         start_t, end_t, chosen_room, days_list = _found
 
-                # Phase 3: last-resort blind fallback — only reachable when every
-                # possible (time, room, day) combination is already occupied.
+                # Phase 3: every allowed room (own type + overflow) is taken at every
+                # time this section and instructor are free. Never double-book a room
+                # (HC11) or put a lab in a Lecture room (HC13): keep a time when the
+                # section and instructor ARE free and leave the room TBA -- the post-GA
+                # completeness repair (_repair_incomplete_genes / _refill_incomplete)
+                # tries every room again at every time and fills it when one frees up.
+                # A user-locked room is kept as locked (never released).
                 if start_t is None:
+                    _tba_room = _TBA_ROOM if not _room_locked else valid_rooms[0]
+                    _fb_order = list(regular_blks) + list(pt_blks)
+                    if not (_schedule_locked or _pin_time is not None):
+                        _fb_order += [b for b in self._extended_blocks(valid_blks, sub['subjectcode'])
+                                      if b not in _fb_order]
+                    for _s, _e in (_fb_order or list(valid_blks)):
+                        if start_t is not None:
+                            break
+                        for _days in _candidate_days(_s, _e, _random=False):
+                            if (not _has_overlap(chosen_fac['employeenumber'], _days, _s, _e, None)
+                                    and _night_fits(chosen_fac, _days, _s, _e)):
+                                start_t, end_t, chosen_room, days_list = _s, _e, _tba_room, _days
+                                break
+                if start_t is None:
+                    # Not even the section + instructor are free at any allowed time:
+                    # a placeholder time with the room TBA. The overlap repairs below
+                    # move it, or the final validation strips it to TBA -- it never
+                    # survives into the result as a conflict.
                     _fb_blks = regular_blks or pt_blks or valid_blks
                     start_t, end_t = random.choice(_fb_blks)
                     days_list = _candidate_days(start_t, end_t, _random=True)[0]
-                    if pref_room:
-                        chosen_room = pref_room
-                    elif is_lab_part and self._enforce_lab_rooms:
-                        # HC13: even in last-resort, prefer a laboratory room
-                        _lab_fb = [r for r in rooms if r.get('roomtype', '') == 'Laboratory']
-                        chosen_room = random.choice(_lab_fb) if _lab_fb else random.choice(valid_rooms)
-                    else:
-                        chosen_room = random.choice(valid_rooms)
+                    chosen_room = _TBA_ROOM if not _room_locked else valid_rooms[0]
 
                 # ────────────────────────────────────────────────────────────────────
 
@@ -5116,13 +5200,23 @@ class IntelligentScheduler:
                     'days':  '/'.join(d[:3].upper() for d in days_list),
                     'hours': hrs_str,
 
-                    'is_historical':       (chosen_fac['employeenumber'] == hist_fnum),
+                    'is_historical':       bool(hist_fnum) and chosen_fac['employeenumber'] == hist_fnum,
                     'is_preferred_faculty': (chosen_fac['employeenumber'] == pref_fnum) if pref_fnum else False,
                     'is_preferred_room':    (chosen_room['roomid'] == pref_room_id) if pref_room_id else False,
                     'pref_source':          pref.get('source', ''),
 
                     '_lock': _part_lock,   # internal only — stripped before the API response
                 })
+                _tba_why = []
+                if chosen_fac['employeenumber'] is None:
+                    _tba_why.append('Instructor TBA: no instructor who has taught this subject or '
+                                    'whose specialization fits it has load capacity left (HC9).')
+                if chosen_room['roomid'] is None:
+                    _tba_why.append('Room TBA: every allowed room is already taken at the times '
+                                    'this section and instructor are free.')
+                if _tba_why:
+                    individual[-1]['incomplete'] = True
+                    individual[-1]['incomplete_reason'] = _tba_why
                 _placed_parts += 1
 
         self._repair_overlaps(
@@ -5690,17 +5784,18 @@ class IntelligentScheduler:
                 return False
         return True
 
-    def _room_pool(self, gene, ctx) -> list:
+    def _room_pool(self, gene, ctx, overflow_only=False) -> list:
         """Rooms to try for a gene: its current room, rooms of the current room's type,
-        then the builder's pool for the part (HC13: Laboratory rooms for a lab part)."""
+        then the builder's pool for the part (HC13: Laboratory rooms for a lab part).
+        overflow_only=True: only the overflow rooms (a lecture's Laboratory rooms, see
+        room_pools_for_part), tried after the own-type rooms at every time failed."""
         rooms = list(ctx['rooms'])
         is_lab = gene.get('class_type') == 'Lab'
-        if is_lab and self._enforce_lab_rooms:
-            pool = [r for r in rooms if is_laboratory_room_type(r.get('roomtype'))] or rooms
-        elif not is_lab:
-            pool = [r for r in rooms if r.get('roomtype') == 'Lecture'] or rooms
-        else:
-            pool = rooms
+        pool, overflow = room_pools_for_part(rooms, is_lab, self._enforce_lab_rooms)
+        if overflow_only:
+            out = list(overflow)
+            random.shuffle(out)
+            return out
         cur = gene.get('room_id')
         cur_type = next((r.get('roomtype') for r in rooms if r['roomid'] == cur), None)
         first = [r for r in rooms if r['roomid'] == cur]
@@ -5831,58 +5926,67 @@ class IntelligentScheduler:
         cur_slot = ((list(cur_days), gene['start_time'], gene['end_time'])
                     if cur_days and gene.get('start_time') is not None and gene.get('end_time') is not None
                     else None)
-        checks = 0
         fmap = ctx['faculty_map']
-        for fid in faculty_ids:
-            fac = fmap.get(fid)
-            slots = [cur_slot] if cur_slot else []
-            if change_time:
-                slots += self._part_slots(individual, gene, fac, ctx)
-                slots += self._part_slots(individual, gene, fac, ctx, extended=True)
-            seen = set()
-            for slot in slots:
-                days, s, e = slot
-                sk = (tuple(days), s, e)
-                if sk in seen:
-                    continue
-                seen.add(sk)
-                if not self._slot_clear(individual, gene, fid, None, days, s, e, ctx):
-                    continue
-                rooms = (self._room_pool(gene, ctx) if change_room
-                         else [r for r in ctx['rooms'] if r['roomid'] == saved['room_id']]
-                         or ([{'roomid': saved['room_id'], 'roomname': saved['room'],
-                               'roomtype': saved['room_type']}] if saved['room_id'] is not None else []))
-                tried = 0
-                for r in rooms:
-                    if not self._slot_clear(individual, gene, fid, r['roomid'], days, s, e, ctx):
+        # Stage 1: the part's own room type at every time; stage 2 (a lecture whose
+        # own-type rooms are all taken): the Laboratory-room overflow -- every room is
+        # checked before the class is given up. Each stage has its own check budget.
+        _stages = [False]
+        if change_room and self._room_pool(gene, ctx, overflow_only=True):
+            _stages.append(True)
+        for _overflow in _stages:
+            if self._out_of_time(ctx):
+                break
+            checks = 0
+            for fid in faculty_ids:
+                fac = fmap.get(fid)
+                slots = [cur_slot] if cur_slot else []
+                if change_time:
+                    slots += self._part_slots(individual, gene, fac, ctx)
+                    slots += self._part_slots(individual, gene, fac, ctx, extended=True)
+                seen = set()
+                for slot in slots:
+                    days, s, e = slot
+                    sk = (tuple(days), s, e)
+                    if sk in seen:
                         continue
-                    self._set_slot(gene, days, s, e)
-                    gene['room_id'], gene['room'] = r['roomid'], r.get('roomname')
-                    gene['room_type'] = r.get('roomtype', '')
-                    gene['faculty_id'] = fid
-                    gene['instructor'] = (fmap.get(fid) or {}).get('fullname', saved['instructor'])
-                    after = self._hard_now(individual, ctx)
-                    checks += 1
-                    if not (self._vkeys(after) - before):
-                        lock = ctx['locked_parts'].get(
-                            (gene.get('subject_code'), gene.get('class_type'), gene.get('course')))
-                        why = f'{reason} (no hard violation added)'
-                        if gene['faculty_id'] != saved['faculty_id']:
-                            self._release_cbr_lock_flag(lock, 'faculty', why)
-                        if gene['room_id'] != saved['room_id']:
-                            self._release_cbr_lock_flag(lock, 'room', why)
-                        if (s, e, sorted(days)) != (saved['start_time'], saved['end_time'],
-                                                    sorted(saved['days_list'] or [])):
-                            self._release_cbr_lock_flag(lock, 'schedule', why)
-                        return True
-                    gene.update({k: (list(v) if isinstance(v, list) else v) for k, v in saved.items()})
-                    tried += 1
-                    if tried >= 2 or checks >= max_checks or self._out_of_time(ctx):
+                    seen.add(sk)
+                    if not self._slot_clear(individual, gene, fid, None, days, s, e, ctx):
+                        continue
+                    rooms = (self._room_pool(gene, ctx, overflow_only=_overflow) if change_room
+                             else [r for r in ctx['rooms'] if r['roomid'] == saved['room_id']]
+                             or ([{'roomid': saved['room_id'], 'roomname': saved['room'],
+                                   'roomtype': saved['room_type']}] if saved['room_id'] is not None else []))
+                    tried = 0
+                    for r in rooms:
+                        if not self._slot_clear(individual, gene, fid, r['roomid'], days, s, e, ctx):
+                            continue
+                        self._set_slot(gene, days, s, e)
+                        gene['room_id'], gene['room'] = r['roomid'], r.get('roomname')
+                        gene['room_type'] = r.get('roomtype', '')
+                        gene['faculty_id'] = fid
+                        gene['instructor'] = (fmap.get(fid) or {}).get('fullname', saved['instructor'])
+                        after = self._hard_now(individual, ctx)
+                        checks += 1
+                        if not (self._vkeys(after) - before):
+                            lock = ctx['locked_parts'].get(
+                                (gene.get('subject_code'), gene.get('class_type'), gene.get('course')))
+                            why = f'{reason} (no hard violation added)'
+                            if gene['faculty_id'] != saved['faculty_id']:
+                                self._release_cbr_lock_flag(lock, 'faculty', why)
+                            if gene['room_id'] != saved['room_id']:
+                                self._release_cbr_lock_flag(lock, 'room', why)
+                            if (s, e, sorted(days)) != (saved['start_time'], saved['end_time'],
+                                                        sorted(saved['days_list'] or [])):
+                                self._release_cbr_lock_flag(lock, 'schedule', why)
+                            return True
+                        gene.update({k: (list(v) if isinstance(v, list) else v) for k, v in saved.items()})
+                        tried += 1
+                        if tried >= 2 or checks >= max_checks or self._out_of_time(ctx):
+                            break
+                    if checks >= max_checks or self._out_of_time(ctx):
                         break
                 if checks >= max_checks or self._out_of_time(ctx):
                     break
-            if checks >= max_checks or self._out_of_time(ctx):
-                break
         gene.update({k: (list(v) if isinstance(v, list) else v) for k, v in saved.items()})
         return False
 
@@ -6213,7 +6317,9 @@ class IntelligentScheduler:
                                  faculty_map: dict, rooms: list,
                                  published_room_slots: dict = None,
                                  published_faculty_slots: dict = None,
-                                 locked_parts: dict = None) -> list:
+                                 locked_parts: dict = None,
+                                 existing_load: dict = None,
+                                 taught_pool: dict = None) -> list:
         """
         One bounded pass per incomplete gene, filling ONLY the missing
         component(s) — schedule first (a day/time must exist before a
@@ -6289,32 +6395,39 @@ class IntelligentScheduler:
             s, e = gene.get('start_time'), gene.get('end_time')
 
             if 'room' in missing and days and s is not None and e is not None:
-                pool = rooms
-                if is_lab and self._enforce_lab_rooms:
-                    pool = [r for r in rooms if r.get('roomtype') == 'Laboratory'] or rooms
-                elif not is_lab:
-                    pool = [r for r in rooms if r.get('roomtype') == 'Lecture'] or rooms
-                for r in pool:
-                    if _free(gene.get('faculty_id'), r['roomid'], days, s, e, gene):
-                        gene['room_id']   = r['roomid']
-                        gene['room']      = r['roomname']
-                        gene['room_type'] = r.get('roomtype', '')
-                        break
-                # No room of the right type at THIS time — move the class to another time
-                # where the section, its instructor and such a room are all free, instead
-                # of leaving "Room is TBA" while other times work (a user-locked time or a
-                # merge-group meeting is never moved).
+                # Every allowed room is checked: the part's own type first (HC13: a lab
+                # only in a Laboratory room), then -- for a lecture -- a free Laboratory
+                # room, at this time and then at the other times.
+                pool, overflow = room_pools_for_part(rooms, is_lab, self._enforce_lab_rooms)
                 _ulf = self._user_lock_flags(gene, locked_parts)
-                if (not gene.get('room_id') and not gene.get('_group_set')
-                        and not (_ulf.get('schedule') or _ulf.get('day') or _ulf.get('time'))):
-                    self._relocate_for_room(gene, individual, pool, days, s, e, faculty_map, _free)
+                _movable = (not gene.get('_group_set')
+                            and not (_ulf.get('schedule') or _ulf.get('day') or _ulf.get('time')))
+                for _pool in ([pool, overflow] if overflow else [pool]):
+                    if gene.get('room_id'):
+                        break
+                    for r in _pool:
+                        if _free(gene.get('faculty_id'), r['roomid'], days, s, e, gene):
+                            gene['room_id']   = r['roomid']
+                            gene['room']      = r['roomname']
+                            gene['room_type'] = r.get('roomtype', '')
+                            break
+                    # No such room at THIS time — move the class to another time where
+                    # the section, its instructor and such a room are all free, instead
+                    # of leaving "Room is TBA" while other times work (a user-locked time
+                    # or a merge-group meeting is never moved).
+                    if not gene.get('room_id') and _movable:
+                        self._relocate_for_room(gene, individual, _pool, days, s, e, faculty_map, _free)
+                        days = gene.get('days_list') or days
+                        s, e = gene.get('start_time', s), gene.get('end_time', e)
 
             if 'faculty' in missing and days and s is not None and e is not None:
-                for f in faculty_list:
+                # Same candidates as the builder / _refill_incomplete: instructors who
+                # have taught the subject, then any whose specialization fits it -- and
+                # only those with load capacity left (HC9). Nobody -> stays TBA.
+                _fctx = {'faculty_list': faculty_list, 'taught_pool': taught_pool or {},
+                         'existing_load': existing_load or {}}
+                for f in self._alt_faculty(individual, gene, _fctx):
                     fid = f['employeenumber']
-                    if self._spec_enabled and not _spec_matches_subject(
-                            f.get('specializationname', ''), sub_code):
-                        continue
                     if _free(fid, gene.get('room_id'), days, s, e, gene):
                         gene['faculty_id'] = fid
                         gene['instructor'] = f['fullname']
@@ -6413,9 +6526,21 @@ class IntelligentScheduler:
         sc6_weight = cfg.get('sc6_weekend', 10)
         sc7_weight = cfg.get('sc7_building', 15)
 
+        # A component left TBA by the builder (no qualified instructor with load
+        # capacity / no free allowed room) costs less than a hard violation (-200),
+        # so TBA is always preferred over breaking an HC, but more than any soft
+        # term, so a complete valid assignment is always preferred over TBA.
+        TBA_PENALTY = 50
+        for cls in individual:
+            if not cls.get('faculty_id'):
+                score -= TBA_PENALTY
+            if cls.get('room_id') is None:
+                score -= TBA_PENALTY
+
         faculty_schedule = defaultdict(list)
         for cls in individual:
-            faculty_schedule[cls['faculty_id']].append(cls)
+            if cls.get('faculty_id'):          # an instructor TBA is not a person
+                faculty_schedule[cls['faculty_id']].append(cls)
 
         # SC1 / SC4 read the same credited Regular/PT hours HC9 counts (merged meetings
         # once, shared NSTP 1 h per section, designee segments), plus the faculty's
@@ -6695,9 +6820,8 @@ class IntelligentScheduler:
                     return True
                 return _spec_matches_subject(spec_name, sub_code)
 
+            # No unqualified fallback: specialization is always considered.
             qualified_faculty = [f for f in faculty_list if _mut_qualified(f)]
-            if not qualified_faculty:
-                qualified_faculty = faculty_list
 
             pref      = preferences.get(sub_code, {})
             pref_fnum = pref.get('faculty')
@@ -6745,8 +6869,10 @@ class IntelligentScheduler:
                 elif cross_fnum and cross_fnum in faculty_map and random.random() < 0.45:
                     chosen_fac = faculty_map[cross_fnum]
                 # P4 — any qualified faculty member
-                if chosen_fac is None:
+                if chosen_fac is None and qualified_faculty:
                     chosen_fac = random.choice(qualified_faculty)
+            if chosen_fac is None:
+                return child   # nobody qualified -- keep the gene as it is
             gene['faculty_id']           = chosen_fac['employeenumber']
             gene['instructor']           = chosen_fac['fullname']
             gene['is_historical']        = (chosen_fac['employeenumber'] == hist_fnum)
@@ -7651,6 +7777,8 @@ class IntelligentScheduler:
                 published_room_slots=published_room_slots,
                 published_faculty_slots=published_faculty_slots,
                 locked_parts=locked_parts,
+                existing_load=existing_load,
+                taught_pool=subject_taught_pool,
             )
             # HC16 group model: unscheduled merged subjects get no invented slot; extra
             # meeting sets become their own genes; TBA group room/faculty stay TBA.
