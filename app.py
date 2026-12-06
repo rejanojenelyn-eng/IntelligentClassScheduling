@@ -8029,21 +8029,72 @@ def _ensure_default_sections(cur, ay_id):
 
 
 def _mark_bridging_subjects(cur, subjects, prog_code, curr_year):
-    """Flag each subject dict (in place) with is_bridging: True if its subject code
-    does not exist anywhere in the program's Regular curriculum for the same
-    curriculum year. If no Regular curriculum exists yet for that program+year,
-    every subject is marked bridging (nothing to diff against yet)."""
+    """Flag each subject dict (in place) with is_bridging: True if the program's Regular
+    curriculum for the same curriculum year does not have that subject code at the SAME
+    year level and semester. A Bridging curriculum often moves Regular subjects to a later
+    term (e.g. CHEM 015 / MATH 101 from 1st Year 1st Sem to 2nd Sem): those are bridging
+    too — a Bridging section is scheduled only from its is_bridging subjects, so a check
+    by code alone left its later semesters empty. A subject with no year level / semester
+    falls back to the code-only check. If no Regular curriculum exists yet for that
+    program+year, every subject is marked bridging (nothing to diff against yet)."""
     cur.execute("""
-        SELECT UPPER(TRIM(cs.subjectcode)) AS code
+        SELECT UPPER(TRIM(cs.subjectcode)) AS code, cs.yearlevel, UPPER(TRIM(cs.semester)) AS sem
         FROM curriculumsubject cs
         JOIN curriculum c ON cs.curriculumid = c.curriculumid
         WHERE c.programcode = %s AND c.curriculumyear = %s AND c.curriculumtype = 'REGULAR'
     """, (prog_code, curr_year))
-    regular_codes = {r['code'] for r in cur.fetchall()}
+    rows = cur.fetchall()
+    regular_codes = {r['code'] for r in rows}
+    regular_terms = {(r['code'], int(r['yearlevel'] or 0), r['sem'] or '') for r in rows}
     for s in subjects:
         code = str(s.get('sc', '')).strip().upper()
-        s['is_bridging'] = bool(code) and (not regular_codes or code not in regular_codes)
+        try:
+            yl = int(s.get('yl') or 0)
+        except (TypeError, ValueError):
+            yl = 0
+        sem = str(s.get('sem') or '').strip().upper()
+        if not regular_codes:
+            s['is_bridging'] = bool(code)
+        elif yl and sem:
+            s['is_bridging'] = bool(code) and (code, yl, sem) not in regular_terms
+        else:
+            s['is_bridging'] = bool(code) and code not in regular_codes
     return subjects
+
+
+# THE bridging rule, as SQL over the stored curricula: a WITH_BRIDGING curriculum's subject
+# is a Bridging subject when the program's REGULAR curriculum of the same curriculum year
+# does not have that subject code at the same year level AND semester — so subjects the
+# Bridging curriculum moves to a later term (2nd Sem / Summer) count, not just new ones.
+# No REGULAR curriculum of that year: every subject is Bridging (as _mark_bridging_subjects).
+_BRIDGING_RULE_SQL = """NOT EXISTS (
+    SELECT 1 FROM curriculum r_br
+    JOIN curriculumsubject rs_br ON rs_br.curriculumid = r_br.curriculumid
+    WHERE UPPER(r_br.programcode) = UPPER(b_br.programcode)
+      AND r_br.curriculumyear = b_br.curriculumyear AND r_br.curriculumtype = 'REGULAR'
+      AND UPPER(TRIM(rs_br.subjectcode)) = UPPER(TRIM(cs_br.subjectcode))
+      AND rs_br.yearlevel = cs_br.yearlevel
+      AND UPPER(TRIM(rs_br.semester)) = UPPER(TRIM(cs_br.semester))
+)"""
+
+
+def _refresh_bridging_flags(cur, prog_code, curr_year):
+    """Re-detect the Bridging subjects (all year levels and semesters) of `prog_code`'s
+    WITH_BRIDGING curriculum for `curr_year` from what is stored now — run after either
+    curriculum of that program + year is imported, overridden or deleted, so the flags
+    never depend on which one was uploaded first or on the browser's preview. Returns
+    the number of subjects whose flag changed."""
+    if not prog_code or not curr_year:
+        return 0
+    cur.execute(f"""
+        UPDATE curriculumsubject cs_br
+           SET isbridging = {_BRIDGING_RULE_SQL}
+          FROM curriculum b_br
+         WHERE b_br.curriculumid = cs_br.curriculumid AND b_br.curriculumtype = 'WITH_BRIDGING'
+           AND UPPER(b_br.programcode) = UPPER(%s) AND b_br.curriculumyear = %s
+           AND cs_br.isbridging IS DISTINCT FROM {_BRIDGING_RULE_SQL}
+    """, (prog_code, curr_year))
+    return cur.rowcount or 0
 
 
 def _reassign_curriculum_for_program(cur, programcode):
@@ -28581,6 +28632,10 @@ def import_curriculum():
         _auto_setup_program_yearlevels(cur, prog_filter=prog_code)
         step = 'reassigning curriculum to cohorts'
         _reassign_curriculum_for_program(cur, prog_code)
+        # A new Regular curriculum changes what counts as Bridging in the same year's
+        # With Bridging curriculum (every year level / semester): re-detect it.
+        step = 'detecting bridging subjects'
+        _refresh_bridging_flags(cur, prog_code, curr_year)
         conn.commit()
         flash(f"Import Successful for {prog_code} C.Y {curr_year}", "success")
 
@@ -28899,12 +28954,21 @@ def confirm_pdf_import():
         _auto_setup_program_yearlevels(cur, prog_filter=prog_code)
         step = 'reassigning curriculum to cohorts'
         _reassign_curriculum_for_program(cur, prog_code)
+        # The server decides the Bridging subjects (every year level / semester) from the
+        # stored curricula — not the browser's preview flags — for this program + year,
+        # whichever of its Regular / With Bridging curricula was just imported.
+        step = 'detecting bridging subjects'
+        _refresh_bridging_flags(cur, prog_code, curr_year)
+        bridging_count = 0
+        if has_bridging:
+            cur.execute("""SELECT COUNT(*) AS n FROM curriculumsubject
+                           WHERE curriculumid = %s AND isbridging""", (curr_id,))
+            bridging_count = cur.fetchone()['n']
         conn.commit()
         action_word = "overridden" if (existing and override) else "imported"
         type_note = f" as a {curr_type_label} curriculum" if has_bridging else ""
         bridging_note = ""
         if has_bridging:
-            bridging_count = sum(1 for s in subjects if s.get('is_bridging'))
             bridging_note = f" ({bridging_count} flagged as Bridging Subjects)"
         flash(f"{import_source} Import Successful: {prog_code} C.Y {curr_year} — {len(subjects)} subjects {action_word}{type_note}{bridging_note}.", "success")
     except Exception as e:
@@ -29059,6 +29123,10 @@ def import_curriculum_xlsx():
         _auto_setup_program_yearlevels(cur, prog_filter=prog_code)
         step = 'reassigning curriculum to cohorts'
         _reassign_curriculum_for_program(cur, prog_code)
+        # A new Regular curriculum changes what counts as Bridging in the same year's
+        # With Bridging curriculum (every year level / semester): re-detect it.
+        step = 'detecting bridging subjects'
+        _refresh_bridging_flags(cur, prog_code, curr_year)
         conn.commit()
         flash(f"Import Successful for {prog_code} C.Y {curr_year}", "success")
 
@@ -29295,6 +29363,10 @@ def admin_delete_curriculum(curriculum_id):
             )
         """, (curriculum_id,))
 
+        # Its program + year: the same year's With Bridging curriculum is re-detected below.
+        cur.execute("SELECT programcode, curriculumyear FROM curriculum WHERE curriculumid = %s", (curriculum_id,))
+        _deleted_curr = cur.fetchone()
+
         # 4b. Delete curriculum subjects
         cur.execute("DELETE FROM curriculumsubject WHERE curriculumid = %s", (curriculum_id,))
 
@@ -29302,6 +29374,11 @@ def admin_delete_curriculum(curriculum_id):
 
         # 4d. Delete the curriculum itself
         cur.execute("DELETE FROM curriculum WHERE curriculumid = %s", (curriculum_id,))
+
+        # A deleted Regular curriculum changes what counts as Bridging in that year's
+        # With Bridging one (every year level / semester).
+        if _deleted_curr:
+            _refresh_bridging_flags(cur, _deleted_curr['programcode'], _deleted_curr['curriculumyear'])
 
         conn.commit()
         msg = "Curriculum deleted."
@@ -46902,6 +46979,20 @@ def _run_startup_migrations():
     _step('sm_pyl_col', [
         "ALTER TABLE program_yearlevel ADD COLUMN IF NOT EXISTS section_naming_format VARCHAR(30)",
     ])
+
+    # Bridging subjects in EVERY semester: a With Bridging curriculum's subject that its
+    # same-year Regular curriculum doesn't have at the same year level + semester is a
+    # Bridging subject (_BRIDGING_RULE_SQL) — including Regular subjects the Bridging
+    # curriculum moves to 2nd Sem / Summer, which older imports left unflagged (BSEE / DEET
+    # CHEM 015, MATH 101, MATH 103, PHYS 013 ...), so Bridging sections got nothing then.
+    # Only ever ADDS a missing flag; a no-op once they are all set.
+    _step('sm_bridging_all_semesters', [f"""
+        UPDATE curriculumsubject cs_br SET isbridging = TRUE
+          FROM curriculum b_br
+         WHERE b_br.curriculumid = cs_br.curriculumid AND b_br.curriculumtype = 'WITH_BRIDGING'
+           AND cs_br.isbridging IS NOT TRUE
+           AND {_BRIDGING_RULE_SQL}
+    """])
 
     # Sections per semester: an Academic Year created from now on starts every semester with
     # a fresh section list (1 per year level + a Bridging one where that semester has bridging
