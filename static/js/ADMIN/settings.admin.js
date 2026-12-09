@@ -792,6 +792,22 @@ function saveConstraintParam(key, val) {
   _scheduleHCSave();
 }
 
+/* NSTP / ROTC shared class hours — hours credited to EACH section when one faculty
+   teaches several NSTP / ROTC sections at the same day and time (Teaching Assignment
+   NO. OF HRS + faculty load). 0.5 to 12, in half hours; units are not affected. */
+const NSTP_SHARED_HOURS_MAX = 12;
+function saveNstpSharedHours(input) {
+  const v = Number(input.value);
+  if (!input.value.trim() || !(v > 0 && v <= NSTP_SHARED_HOURS_MAX) || (v * 2) % 1) {
+    _showToast('error', `Hours per section must be 0.5 to ${NSTP_SHARED_HOURS_MAX}, in half hours (e.g. 1 or 1.5).`);
+    input.value = _hcSaved.hc_nstp_shared_hours ?? 1;
+    return;
+  }
+  input.value = v;
+  _hcState['hc_nstp_shared_hours'] = v;
+  _scheduleHCSave();
+}
+
 /* Merge toggle — also shows/dims the Merge Group configuration */
 function saveMergeConstraint(checked) {
   _hcState['hc_merge_enabled'] = checked ? 1 : 0;
@@ -875,6 +891,8 @@ async function initHCToggles() {
   /* Merge params */
   const mergeEnabled = ('hc_merge_enabled' in data) ? (Number(data.hc_merge_enabled) !== 0) : true;
   _applyMergeBodyState(mergeEnabled);
+  const nstpHrs = document.getElementById('param-nstp-shared-hours');
+  if (nstpHrs) nstpHrs.value = data.hc_nstp_shared_hours ?? 1;
 
   /* Semester Span params — defaults match the built-in fallback the Academic Year
      modal already enforces (15wk regular / 4wk~1mo summer) so this card just shows

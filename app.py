@@ -1516,15 +1516,11 @@ def session_heartbeat():
             entry = _open_pages.setdefault(session['sid'], {'pages': {}, 'closed_at': None})
             entry['pages'][page_id] = datetime.now().timestamp()
             entry['closed_at'] = None
-    # The account the browser is signed in as NOW — a page opened as someone else
-    # (another tab signed in since) shows the account-changed notice.
     return jsonify({'success': True, **_session_identity()})
 
 
 @app.route('/api/session/page_closed', methods=['POST'])
 def session_page_closed():
-    # Sent with navigator.sendBeacon from 'pagehide' — fires on navigation too, which
-    # SESSION_NO_PAGE_GRACE absorbs (see above).
     data = request.get_json(silent=True, force=True) or {}
     page_id = str(data.get('page') or '')[:64]
     if page_id and session.get('sid'):
@@ -1558,29 +1554,18 @@ def _session_identity():
 @app.after_request
 def _inject_session_guard(resp):
     """Add session_guard.js to every signed-in HTML page (see SESSION_CLOSED_LIMIT)."""
-    # The landing page gets it too while signed in, so leaving it open counts as an
-    # open page (it shows "Go to dashboard" and must not be logged out from under you).
     if (session.get('loggedin') and resp.status_code == 200 and resp.mimetype == 'text/html'
             and (request.endpoint == 'index' or request.endpoint not in _SESSION_PUBLIC_ENDPOINTS)
             and not resp.direct_passthrough):
         html = resp.get_data(as_text=True)
         cut = html.lower().rfind('</body>')
         if cut != -1:
-            # Register the page as open NOW, before the browser even has it. Left to the
-            # page's first heartbeat, every navigation had a gap — old page already
-            # reported closed, new one not yet registered — and any request in that gap
-            # (e.g. Program Management's load-time /admin/settings/* fetches, or a slow
-            # load past SESSION_NO_PAGE_GRACE) ended the session as "all tabs closed".
-            # A page that never loads is pruned after SESSION_CLOSED_LIMIT like any other.
             page_id = uuid.uuid4().hex[:16]
             if session.get('sid'):
                 with _open_pages_lock:
                     entry = _open_pages.setdefault(session['sid'], {'pages': {}, 'closed_at': None})
                     entry['pages'][page_id] = datetime.now().timestamp()
                     entry['closed_at'] = None
-            # Who this page was opened as: tabs of one browser share the login cookie, so a
-            # sign-in on another tab silently turns this tab into that account. The guard
-            # compares and blocks the stale tab instead (see session_guard.js).
             who = _session_identity()
             from markupsafe import escape as _esc_attr
             tag = (f'<script src="{url_for("static", filename="js/session_guard.js")}"'
@@ -1589,11 +1574,8 @@ def _inject_session_guard(resp):
             resp.set_data(html[:cut] + tag + html[cut:])
     return resp
 
-# Activity logs are kept for this many days, then deleted automatically so the table
-# (one row per action, for every user) can't keep growing. Shown on the Admin's
-# Settings > Activity Logs tab.
 ACTIVITY_LOG_RETENTION_DAYS = 30
-_ACTIVITY_LOG_PURGE_EVERY   = 3600          # seconds between clean-ups (per worker)
+_ACTIVITY_LOG_PURGE_EVERY   = 3600
 _activity_log_purged_at     = 0.0
 
 
@@ -31535,6 +31517,16 @@ def save_hard_constraints():
         except (TypeError, ValueError):
             return jsonify({'error': 'Invalid time block list.'}), 400
         data['hc_time_slots'] = json.dumps(sorted(blocks))
+    if faculty_load.NSTP_SHARED_HOURS_KEY in data:
+        # Hours credited to each section of a shared NSTP / ROTC class (whole or half hours).
+        try:
+            _nh = float(data[faculty_load.NSTP_SHARED_HOURS_KEY])
+        except (TypeError, ValueError):
+            _nh = None
+        if _nh is None or not (0 < _nh <= faculty_load.NSTP_SHARED_HOURS_MAX) or (_nh * 2) % 1:
+            return jsonify({'error': 'NSTP / ROTC shared class hours must be 0.5 to '
+                                     f'{faculty_load.NSTP_SHARED_HOURS_MAX:g} hours, in half hours.'}), 400
+        data[faculty_load.NSTP_SHARED_HOURS_KEY] = f'{_nh:g}'
     conn = get_db_connection(); cur = conn.cursor()
     try:
         for key, val in data.items():
@@ -36841,12 +36833,13 @@ def _my_teaching_load_payload(cur, emp_num, ay_id, sem, source):
     _portal_cfg = _load_cfg_for(ay_id, sem, cur=cur)
     _portal_group_mode = _mg_portal.policy_from_config(_portal_cfg) is not None
     # Legacy model too: the Class Merging rules go along, so same-schedule NSTP sections
-    # are credited 1 hour each exactly as on the Faculty Load tab (NSTP_SHARED_HOURS).
+    # are credited the Admin's hours each exactly as on the Faculty Load tab
+    # (faculty_load.nstp_shared_hours — Settings → Merging & Calendar).
     buckets = faculty_load.compute_load_buckets(sessions, fac, config=_portal_cfg)
     _session_hours = faculty_load.credited_session_hours(
         sessions, _portal_cfg if _portal_group_mode else None)
     if not _portal_group_mode:
-        # TEACHING LOAD PER DAY follows the same 1-hour NSTP credit as NO. OF HRS.
+        # TEACHING LOAD PER DAY follows the same shared-NSTP credit as NO. OF HRS.
         for _i, _h in faculty_load.nstp_shared_credit(sessions, _portal_cfg).items():
             _session_hours[_i] = _h
 
@@ -36896,7 +36889,7 @@ def _my_teaching_load_payload(cur, emp_num, ay_id, sem, source):
             # NO. OF HRS: every meeting in the (uncollapsed) TIME cell, e.g. M/TH 2-4PM = 4.
             # A row split across buckets (designee Regular/PT time, or a cap spill into TS)
             # shows only its own share, which the TIME text alone can't express; so does
-            # an NSTP section sharing its schedule with others (1 hour each, NSTP_SHARED_HOURS).
+            # an NSTP section sharing its schedule with others (the Admin's hours each).
             'hours':        (round(float(g.get('hrs') or 0), 2) if (g.get('_split') or g.get('nstp_shared'))
                              else _ta_export.range_hours(g.get('time_range'))),
             'days':         _abbr_days(g.get('days')),
@@ -46045,9 +46038,9 @@ def api_faculty_teaching_assignments():
                             _grp['units'] = float(_info.get('creditunits') or 0)
                             _grp['hrs']   = float(_info.get('tuitionhours') or 0)
                     elif faculty_load.is_nstp_code(_code_u):
-                        # NSTP / ROTC sections sharing one schedule: 1 hour per section
-                        # (units unchanged) — the same credit as the Teaching Assignment.
-                        _grp['hrs']   = _n_sections * faculty_load.NSTP_SHARED_HOURS
+                        # NSTP / ROTC sections sharing one schedule: the Admin's hours per
+                        # section (units unchanged) — the same credit as the Teaching Assignment.
+                        _grp['hrs']   = _n_sections * faculty_load.nstp_shared_hours(_merge_cfg)
                         _grp['nstp_shared'] = True
                 del _grp['_year_sections']
                 _grp.pop('_rooms', None)

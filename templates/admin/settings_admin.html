@@ -517,6 +517,17 @@
 
             <div class="cparam-divider"></div>
             <div class="pair-list-head">
+              <span class="param-sublabel"><i class="fas fa-flag param-sublabel-icon"></i>NSTP / ROTC SHARED CLASS HOURS</span>
+            </div>
+            <p class="card-desc" style="margin:2px 0 8px;">When one faculty teaches <b>several NSTP / ROTC sections at the same day and time</b> (one combined class), each section is credited these hours instead of the class's full hours &mdash; in the Teaching Assignment's <b>NO. OF HRS</b> and the faculty's load. The <b>units</b> stay the subject's own. An NSTP class alone in its time slot keeps its full hours.</p>
+            <div class="sr-add">
+              <input type="number" id="param-nstp-shared-hours" class="mlp-input sr-max" min="0.5" max="12" step="0.5" value="1"
+                     aria-label="Hours per section" onchange="saveNstpSharedHours(this)">
+              <span class="sr-unit">hour(s) per section</span>
+            </div>
+
+            <div class="cparam-divider"></div>
+            <div class="pair-list-head">
               <span class="param-sublabel"><i class="fas fa-door-open param-sublabel-icon"></i>SHARED ROOMS</span>
               <button class="btn-add-item" onclick="srOpenAdd()"><i class="fas fa-plus"></i> ADD SHARED ROOM</button>
             </div>

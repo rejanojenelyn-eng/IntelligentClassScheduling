@@ -200,6 +200,9 @@ _SCHEDULER_CONFIG_DEFAULTS = {
     'hc_faculty_spec_enabled':     1,
     'hc_capacity_enabled':         1,   # HC14 Room Capacity — non-blocking when class-size/capacity data is unavailable
     'hc_merge_enabled':            1,   # Class Merging Policy toggle
+    # Hours credited to EACH section when one faculty teaches several NSTP / ROTC
+    # sections at the same day and time (Settings → Merging & Calendar). Units unchanged.
+    'hc_nstp_shared_hours':        1,
     # ── HC configurable params (stored as JSON strings) ─────
     'hc_merge_scope':              'nstp_only',  # nstp_only | non_nstp | all_subjects
     'hc_merge_section_pairs':      '[]',   # [["PROGRAMCODE-SECTIONNAME","PROGRAMCODE-SECTIONNAME"], ...] — only these pairs may merge
