@@ -130,6 +130,70 @@ def test_validate_keeps_only_the_filtered_rows(tx):
     assert r.status_code == 400 and 'match' in r.get_json()['error']
 
 
+def test_bridging_course_is_recognized():
+    assert app_module._is_bridging_course('3LQBRANCH')
+    assert app_module._is_bridging_course('DEET-1-LQBRANCH')
+    assert app_module._is_bridging_course('2 lq branch')
+    assert not app_module._is_bridging_course('DEET-1')
+    assert app_module._is_bridging_label('FIRST YEAR – BRIDGE COURSES')
+    assert not app_module._is_bridging_label('FIRST YEAR')
+
+
+def _bridging_section(tx):
+    """A Bridging section (With Bridging, active) of an AY that has a current semester,
+    whose program has a WITH_BRIDGING curriculum subject of that year level."""
+    rows = _q(tx, """
+        SELECT pyl.programcode, pyl.yearlevel, sec.sectionid, sec.sectionname, pyl.academicyearid,
+               sm.semestertype, cs.subjectcode
+        FROM sections sec
+        JOIN program_yearlevel pyl ON pyl.programyearlevelid = sec.programyearlevelid
+        JOIN semester sm ON sm.academicyearid = pyl.academicyearid
+             AND (sm.semenddate IS NULL OR sm.semenddate >= CURRENT_DATE)
+        JOIN curriculum c ON c.programcode = pyl.programcode AND c.curriculumtype = 'WITH_BRIDGING'
+        JOIN curriculumsubject cs ON cs.curriculumid = c.curriculumid
+             AND cs.isbridging AND cs.yearlevel = pyl.yearlevel
+        WHERE sec.withbridging AND sec.isactive AND sec.semestertype = ''
+        ORDER BY pyl.academicyearid DESC, sm.semestertype LIMIT 1
+    """)
+    if not rows:
+        pytest.skip('no With Bridging section with a Bridging subject in a current term')
+    return rows[0]
+
+
+def test_validate_marks_bridging_rows(tx):
+    b = _bridging_section(tx)
+    raw = [
+        {'program': b['programcode'], 'year_level': b['yearlevel'], 'subj_code': b['subjectcode'],
+         'subj_name': 'X', 'course': b['sectionname'], 'instructor': 'TBA'},          # its own name
+        {'program': b['programcode'], 'year_level': b['yearlevel'], 'subj_code': b['subjectcode'],
+         'subj_name': 'X', 'course': f"{b['programcode']}-{b['yearlevel']}", 'instructor': 'TBA'},
+    ]
+    rows = signed_in_client('Admin').post('/academic/schedule/import/unified/validate', json={
+        'raw_rows': raw, 'format': 'CSV', 'ay_id': b['academicyearid'], 'sem_type': b['semestertype'],
+        'prog_map': {}}).get_json()['rows']
+    # The same subject in the Bridging and the regular section stays two classes.
+    assert sorted(r['is_bridging'] for r in rows) == [False, True]
+
+
+def test_bridging_row_uses_the_with_bridging_curriculum(tx):
+    b = _bridging_section(tx)
+    row = {'program': b['programcode'], 'year_level': b['yearlevel'], 'subj_code': b['subjectcode'],
+           'subj_name': 'X', 'course': b['sectionname'], 'instructor': 'TBA', 'status': 'warning'}
+    r = signed_in_client('Admin').post('/academic/schedule/import/sis/confirm', json={
+        'ay_id': b['academicyearid'], 'semester_type': b['semestertype'], 'rows': [row],
+        'override': False})
+    assert r.status_code == 200, r.get_json()
+    got = _q(tx, """
+        SELECT c.curriculumtype FROM schedule s
+        JOIN semester sm ON sm.semesterid = s.semesterid
+        JOIN curriculumsubject cs ON cs.curriculumsubjectid = s.curriculumsubjectid
+        JOIN curriculum c ON c.curriculumid = cs.curriculumid
+        WHERE s.sectionid = %s AND sm.academicyearid = %s AND sm.semestertype = %s
+          AND UPPER(cs.subjectcode) = UPPER(%s)
+    """, (b['sectionid'], b['academicyearid'], b['semestertype'], b['subjectcode']))
+    assert 'WITH_BRIDGING' in {g['curriculumtype'] for g in got}
+
+
 def test_filtered_override_replaces_only_that_program(tx):
     ay, sem = _term_with_both(tx)
     keep_before = _count(tx, ay, sem, KEEP)

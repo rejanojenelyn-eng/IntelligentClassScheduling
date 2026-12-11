@@ -76,6 +76,16 @@
     .si-file-sel { display:none; align-items:center; gap:10px; background:#e8f5e9; border-radius:8px; padding:12px 16px; margin-bottom:14px; }
     .si-file-name { font-weight:700; color:#2e7d32; flex:1; word-break:break-all; font-size:.84rem; }
     .si-file-clear { background:none; border:none; color:#c62828; cursor:pointer; font-size:1rem; flex-shrink:0; }
+    /* Multiple files: one row per file, with its optional Year Level */
+    .si-drop-zone.si-drop-compact { padding:12px 18px; }
+    .si-drop-zone.si-drop-compact .si-drop-icon { display:none; }
+    .si-drop-zone.si-drop-compact .si-drop-title { font-size:.84rem; margin-bottom:0; }
+    .si-file-list { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+    .si-file-list:empty { display:none; }
+    .si-file-row { display:flex; align-items:center; gap:10px; background:#e8f5e9; border-radius:8px; padding:8px 12px; }
+    .si-file-row .si-file-name { font-size:.82rem; }
+    .si-file-yl { display:flex; align-items:center; gap:6px; font-size:.72rem; font-weight:700; color:#2e5e30; white-space:nowrap; }
+    .si-file-yl select { padding:4px 6px; border:1px solid #b9d8bb; border-radius:6px; font-size:.76rem; background:#fff; }
     /* Format hint */
     .si-hint { background:#f9f3e8; border:1px solid #f0d9a0; border-radius:8px; padding:12px 16px; font-size:.76rem; color:#5a4a1a; line-height:1.65; display:none; }
     /* Footer */
@@ -409,18 +419,16 @@
         Section on <strong>Select All</strong> to import the whole file, or narrow them to import — and replace — only those classes.
       </div>
 
-      <div class="si-sec-lbl">Upload File</div>
+      <!-- One or more files (e.g. BSIT 1st–4th Year as 4 files): each is read on its own,
+           then all their rows go into ONE preview and ONE import. -->
+      <div class="si-sec-lbl">Upload Files <span class="si-cfg-hint">One or more files — they are imported together.</span></div>
       <div class="si-drop-zone" id="siDropZone">
-        <input type="file" id="siFileInput" onchange="siOnFile(this)">
+        <input type="file" id="siFileInput" multiple onchange="siOnFile(this)">
         <span class="si-drop-icon"><i class="fas fa-cloud-upload-alt"></i></span>
-        <div class="si-drop-title">Drag &amp; Drop or Click to Browse</div>
+        <div class="si-drop-title" id="siDropTitle">Drag &amp; Drop or Click to Browse</div>
         <div class="si-drop-sub" id="siDropSub">Accepts: CSV, XLSX, DOCX, PDF</div>
       </div>
-      <div class="si-file-sel" id="siFileSel">
-        <i class="fas fa-check-circle" style="color:#2e7d32;font-size:1.1rem;flex-shrink:0;"></i>
-        <span class="si-file-name" id="siFileName"></span>
-        <button class="si-file-clear" onclick="siClearFile()" title="Remove"><i class="fas fa-times"></i></button>
-      </div>
+      <div class="si-file-list" id="siFileList"></div>
 
       <div class="si-hint" id="siHint"></div>
     </div>
@@ -884,6 +892,9 @@
 
     /* ── Format selection ── */
     window.siPickFmt = (fmt) => {
+        if (_files.length && _files.some(e => !FMT[fmt].accept.split(',').some(x => e.file.name.toLowerCase().endsWith(x)))) {
+            _files = []; _renderFiles();          // files of another format don't carry over
+        }
         _fmt = fmt;
         document.querySelectorAll('.si-fmt-card').forEach(c => c.classList.remove('selected'));
         document.querySelector('.si-fmt-' + fmt)?.classList.add('selected');
@@ -895,20 +906,51 @@
         _show(2);
     };
 
-    /* ── File handling ── */
+    /* ── File handling: one or more files ──
+       _files = [{file, yl}] — yl is the file's Year Level picked by hand ('' = read it
+       from the file), used only for rows the file itself gives no year level. */
+    let _files = [];
+    const _YL_OPTS = ['', '1', '2', '3', '4', '5'];
+
+    function _addFiles(list) {
+        const exts = ((FMT[_fmt] || {}).accept || '').split(',').filter(Boolean);
+        let skipped = 0;
+        for (const f of Array.from(list || [])) {
+            const ok = !exts.length || exts.some(x => f.name.toLowerCase().endsWith(x));
+            if (!ok) { skipped++; continue; }
+            if (_files.some(e => e.file.name === f.name && e.file.size === f.size)) continue;   // same file twice
+            _files.push({ file: f, yl: '' });
+        }
+        if (skipped) _toast(`${skipped} file(s) skipped — only ${FMT[_fmt].accept.toUpperCase().replace(/\./g, '')} files for this import.`, '#e65100');
+        _renderFiles();
+    }
+
+    function _renderFiles() {
+        const host = document.getElementById('siFileList');
+        host.innerHTML = _files.map((e, i) => `
+            <div class="si-file-row">
+              <i class="fas fa-check-circle" style="color:#2e7d32;font-size:1rem;flex-shrink:0;"></i>
+              <span class="si-file-name">${_escH(e.file.name)}</span>
+              <label class="si-file-yl" title="Only for rows whose year level the file does not say">Year Level
+                <select onchange="siFileYl(${i}, this.value)">${_YL_OPTS.map(v =>
+                    `<option value="${v}"${v === e.yl ? ' selected' : ''}>${v ? YL[+v] : 'From the file'}</option>`).join('')}
+                </select></label>
+              <button class="si-file-clear" onclick="siRemoveFile(${i})" title="Remove"><i class="fas fa-times"></i></button>
+            </div>`).join('');
+        const zoneEl = document.getElementById('siDropZone');
+        zoneEl.classList.toggle('si-drop-compact', _files.length > 0);
+        document.getElementById('siDropTitle').innerHTML = _files.length
+            ? '<i class="fas fa-plus"></i> Add more files' : 'Drag &amp; Drop or Click to Browse';
+        _updateFtr();
+    }
+
     window.siOnFile = (inp) => {
-        const f = inp.files[0]; if (!f) return;
-        document.getElementById('siFileName').textContent = f.name;
-        document.getElementById('siFileSel').style.display = 'flex';
-        document.getElementById('siDropZone').style.display = 'none';
-        _updateFtr();
+        _addFiles(inp.files);
+        inp.value = '';                 // the same file can be picked again after removing it
     };
-    window.siClearFile = () => {
-        document.getElementById('siFileInput').value = '';
-        document.getElementById('siFileSel').style.display = 'none';
-        document.getElementById('siDropZone').style.display = 'block';
-        _updateFtr();
-    };
+    window.siRemoveFile = (i) => { _files.splice(i, 1); _renderFiles(); };
+    window.siFileYl = (i, v) => { if (_files[i]) _files[i].yl = v; };
+    window.siClearFile = () => { _files = []; _renderFiles(); };
 
     /* Drag-and-drop */
     const zone = () => document.getElementById('siDropZone');
@@ -917,10 +959,7 @@
     document.addEventListener('drop', e => {
         if(!zone()?.contains(e.target)) return;
         e.preventDefault(); zone().classList.remove('drag-over');
-        const f = e.dataTransfer.files[0]; if(!f) return;
-        const inp = document.getElementById('siFileInput');
-        const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files;
-        siOnFile(inp);
+        _addFiles(e.dataTransfer.files);
     });
 
     /* ── Navigation ── */
@@ -935,8 +974,7 @@
 
     /* ── Pre-analyze guard: check existing schedule, then analyze ── */
     async function _checkThenAnalyze() {
-        const file = document.getElementById('siFileInput').files[0];
-        if (!file) { _toast('Please select a file to upload.', '#c62828'); return; }
+        if (!_files.length) { _toast('Please select a file to upload.', '#c62828'); return; }
         const modalAy  = document.getElementById('siImportAy');
         _importAyId    = modalAy  ? modalAy.value  : '';
         _importSemType = _semVal();
@@ -991,28 +1029,45 @@
     }
 
     /* ── Step 1: Analyze — parse file, then auto-validate and show preview ── */
+    /* Each file is read on its own (same parser as a single file), then their rows and
+       program matches are combined into one result — one preview, one import. A file's
+       hand-picked Year Level fills in only rows the file gives no year level. */
     async function _analyze() {
-        const file = document.getElementById('siFileInput').files[0];
-        if (!file) { _toast('Please select a file to upload.', '#c62828'); return; }
+        if (!_files.length) { _toast('Please select a file to upload.', '#c62828'); return; }
         if (!_importAyId || !_importSemType) {
             _toast('Please select an Academic Year and Semester before analyzing.', '#c62828');
             return;
         }
         _show('load'); _startLoad(STEPS_ANALYZE);
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('ay_id',         _importAyId);
-        fd.append('semester_type', _importSemType);
+        const merged = { raw_rows: [], auto_map: {}, detected_programs: [], db_programs: [], format: '' };
         try {
-            const resp = await fetch('/academic/schedule/import/unified/analyze', { method:'POST', body:fd });
-            const data = await resp.json();
-            _stopLoad();
-            if (!resp.ok || data.error) {
-                _show(2);
-                _toast('File error: ' + (data.error || 'The file could not be read or is unsupported.'), '#c62828');
-                return;
+            for (let i = 0; i < _files.length; i++) {
+                const { file, yl } = _files[i];
+                if (_files.length > 1) _setLoad(`Reading file ${i + 1} of ${_files.length}: ${file.name}`, Math.round(10 + 50 * i / _files.length));
+                const fd = new FormData();
+                fd.append('file', file);
+                fd.append('ay_id',         _importAyId);
+                fd.append('semester_type', _importSemType);
+                const resp = await fetch('/academic/schedule/import/unified/analyze', { method:'POST', body:fd });
+                const data = await resp.json();
+                if (!resp.ok || data.error) {
+                    _stopLoad(); _show(2);
+                    _toast(`File error (${file.name}): ` + (data.error || 'The file could not be read or is unsupported.'), '#c62828');
+                    return;
+                }
+                for (const r of (data.raw_rows || [])) {
+                    if (yl && !(+r.year_level)) r.year_level = +yl;
+                    merged.raw_rows.push(r);
+                }
+                Object.assign(merged.auto_map, data.auto_map || {});
+                for (const p of (data.detected_programs || []))
+                    if (!merged.detected_programs.includes(p)) merged.detected_programs.push(p);
+                if (!merged.db_programs.length) merged.db_programs = data.db_programs || [];
+                merged.format = merged.format || data.format;
             }
-            _analyzeResult = data;
+            _stopLoad();
+            merged.total = merged.raw_rows.length;
+            _analyzeResult = merged;
             // Auto-validate immediately — no configure step needed
             await _validate();
         } catch(err) {
@@ -1696,7 +1751,10 @@
         (data.rows||[]).forEach(row => {
             const pk    = row.program || 'Unknown';
             const yl    = row.year_level || 0;
-            const label = ((row.year_label || YL_FULL[yl] || (yl > 0 ? yl+' YEAR' : 'UNCLASSIFIED'))).toUpperCase().trim();
+            let label = ((row.year_label || YL_FULL[yl] || (yl > 0 ? yl+' YEAR' : 'UNCLASSIFIED'))).toUpperCase().trim();
+            // Bridging classes (a '…LQBRANCH' / With Bridging section) get their own block
+            // under the year level instead of mixing with the regular section's subjects.
+            if (row.is_bridging && !/BRIDG/.test(label)) label += ' – BRIDGING';
             // Use label as the grouping key so "FIRST YEAR" and "FIRST YEAR – BRIDGE COURSES" are separate
             const gk = label || String(yl);
             if (!progMap[pk]) progMap[pk] = {};
@@ -1744,7 +1802,8 @@
             const pRdy   = allR.filter(r=>r.status==='ready').length;
             const pWrn   = allR.filter(r=>r.status==='warning').length;
             const pBlk   = allR.filter(r=>r.status==='blocked').length;
-            const ylCnt  = Object.keys(ylMap).length;
+            // Year levels, not blocks — a Bridging block is part of its year level.
+            const ylCnt  = new Set(Object.values(ylMap).map(g => g.yl || 0)).size;
 
             const progDiv = document.createElement('div');
             progDiv.className = 'si-prog-section';
@@ -2053,7 +2112,7 @@
             next.className = 'si-btn-next'; next.disabled = true;
             next.innerHTML = `<i class="fas fa-arrow-right"></i> <span>Next</span>`;
         } else if (_screen === 2) {
-            const hasFile = (document.getElementById('siFileInput').files||[]).length > 0;
+            const hasFile = _files.length > 0;
             next.className = 'si-btn-next'; next.disabled = !hasFile;
             next.innerHTML = `<i class="fas fa-search"></i> <span>Analyze &amp; Preview</span>`;
         }
@@ -2093,8 +2152,7 @@
     window.siReset = () => {
         _fmt = null; _preview = null; _analyzeResult = null;
         document.getElementById('siFileInput').value = '';
-        document.getElementById('siFileSel').style.display  = 'none';
-        document.getElementById('siDropZone').style.display = 'block';
+        _files = []; _renderFiles();
         document.getElementById('siHint').style.display     = 'none';
         document.querySelectorAll('.si-fmt-card').forEach(c => c.classList.remove('selected'));
         _show(1);

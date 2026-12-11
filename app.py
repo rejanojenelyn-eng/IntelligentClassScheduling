@@ -7900,6 +7900,17 @@ def _mark_section_start_sem(cur, section_id, sem_type):
 _BRIDGING_SECTION_SUFFIX = 'LQBRANCH'      # Bridging default section: '{program}-{year}-LQBRANCH'
 
 
+def _is_bridging_course(course):
+    """An imported Course naming a Bridging section: 'DEET-1-LQBRANCH', '3LQBRANCH',
+    '2 LQ BRANCH' (spaces / dashes ignored)."""
+    return _BRIDGING_SECTION_SUFFIX in re.sub(r'[^A-Z]', '', str(course or '').upper())
+
+
+def _is_bridging_label(year_label):
+    """A schedule file's year-level header for Bridging classes ('FIRST YEAR – BRIDGE COURSES')."""
+    return 'BRIDG' in str(year_label or '').upper()
+
+
 def _ay_sections_per_semester(cur, ay_id):
     """True when this Academic Year gives each semester its own section list."""
     if not ay_id:
@@ -16323,7 +16334,11 @@ def sis_import_confirm():
         _section_resolutions = data.get('section_resolutions') or {}
 
         for row in rows:
-            _is_bridging_row = 'BRIDGE' in (row.get('year_label') or '').upper()
+            # Bridging: the year header says BRIDGE, the Course is a Bridging section
+            # ('3LQBRANCH'), or the preview matched it to a With Bridging section.
+            _is_bridging_row = (_is_bridging_label(row.get('year_label'))
+                                or _is_bridging_course(row.get('course'))
+                                or bool(row.get('is_bridging')))
             inst          = row.get('instructor', '')
             s_code        = row.get('subj_code', '')
             subj_nm       = row.get('subj_name', '')
@@ -17765,18 +17780,24 @@ def _validate_schedule_rows(raw_rows, cur, config=None, dedupe=True, scope=None)
         # always a warning (auto-create on confirm), never a hard block.
         course_name = (item.get('course') or '').strip()
         sec_id, sec_name = None, ''
+        # A Bridging row: the file's year header says BRIDGE, its Course is a Bridging
+        # section ('…LQBRANCH'), or it names a section saved as With Bridging (below).
+        is_bridging = (_is_bridging_label(item.get('year_label'))
+                       or _is_bridging_course(course_name) or bool(item.get('is_bridging')))
         if prog and yl:
             # Pass 1: match on the course column value (section name as written in the
             # file), ignoring spaces/dashes ("BSIT1" = "BSIT-1") — see _section_name_key.
             if course_name:
                 cur.execute("""
-                    SELECT sec.sectionid, sec.sectionname, sec.isactive FROM sections sec
+                    SELECT sec.sectionid, sec.sectionname, sec.isactive, sec.withbridging FROM sections sec
                     JOIN program_yearlevel pyl ON sec.programyearlevelid = pyl.programyearlevelid
                     WHERE UPPER(pyl.programcode)=UPPER(%s) AND pyl.yearlevel=%s AND sec.isactive=TRUE
                 """, (prog, yl))
                 r = _pick_section_by_name(cur.fetchall() or [], course_name)
                 sec_id   = r['sectionid']   if r else None
                 sec_name = r['sectionname'] if r else ''
+                if r and r.get('withbridging'):
+                    is_bridging = True
             # Pass 2: any active section for that program + year
             if not sec_id:
                 cur.execute("""
@@ -17842,6 +17863,7 @@ def _validate_schedule_rows(raw_rows, cur, config=None, dedupe=True, scope=None)
             'room_display':  room_display,
             'section_name':  sec_name or item.get('course', ''),
             'section_count': section_count,
+            'is_bridging':   is_bridging,
         })
 
     # The import's Program / Year Level / Section filters — before the dedupe below, which
@@ -17861,7 +17883,8 @@ def _validate_schedule_rows(raw_rows, cur, config=None, dedupe=True, scope=None)
     for row in out:
         lbl = ' '.join((row.get('year_label') or '').upper().split())
         ck  = ' '.join((row.get('subj_code') or '').upper().split())
-        k   = (row.get('program', ''), row.get('year_level', 0), lbl, ck)
+        # Bridging and Regular offerings of the same subject are different classes.
+        k   = (row.get('program', ''), row.get('year_level', 0), lbl, ck, bool(row.get('is_bridging')))
         if k not in _seen2:
             _seen2[k] = True
             deduped_out.append(row)
