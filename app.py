@@ -15858,8 +15858,9 @@ def _confirm_historical_import(cur, data, ay_id, rows, period_info):
     sem_id      = period_info['sem_id']
     all_sem_ids = period_info['all_sem_ids']
     faculty_resolutions = data.get('faculty_resolutions') or {}
-    
-    cur.execute("DELETE FROM historical_data WHERE semesterid = ANY(%s)", (all_sem_ids,))
+
+    # Only the import's Program / Year Level / Section filters (all without filters).
+    _delete_historical_for_import(cur, all_sem_ids, _parse_import_scope(data.get('scope')))
   
     try:
         from scheduler import invalidate_cbr_cache
@@ -16033,10 +16034,18 @@ def sis_import_confirm():
     sem_type = data.get('semester_type')
     rows     = data.get('rows', [])
     override = data.get('override', False)
-    if not rows:
-        return jsonify({'error': 'No rows to import'}), 400
 
     import re
+
+    # Program / Year Level / Section filters chosen in the wizard: only those rows are
+    # imported, and only those classes are replaced (None = the whole file / semester).
+    _scope = _parse_import_scope(data.get('scope'))
+    if _scope:
+        rows = [r for r in rows if _in_import_scope(
+            _scope, re.sub(r'\s+\d+$', '', (r.get('program') or '').strip()).strip(),
+            r.get('year_level'), r.get('course'), r.get('section_name'))]
+    if not rows:
+        return jsonify({'error': 'No rows to import'}), 400
 
     DAY_MAP = {
         'M': 'Monday', 'MON': 'Monday',
@@ -16203,32 +16212,30 @@ def sis_import_confirm():
         # to fall back to historical_data on an earlier import attempt may now
         # resolve to a real Archive-status section/schedule instead, and a
         # stale historical_data copy left behind would just be a duplicate.
-        cur.execute("DELETE FROM historical_data WHERE semesterid = ANY(%s)", (all_sem_ids,))
-        print(f"[SIS Confirm] Purged historical_data for semesterids={all_sem_ids}")
+        # (Only the filtered Programs / Year Levels / Sections when the import has filters.)
+        _delete_historical_for_import(cur, all_sem_ids, _scope)
+        print(f"[SIS Confirm] Purged historical_data for semesterids={all_sem_ids} scope={_scope}")
 
         # Override: clear ALL schedule data across every semesterid for this AY+type,
         # including every Local Scheduler arrangement and Make-up / Schedule Adjustment
         # request of that period (the override dialog lists them before confirming).
+        # With filters, only the classes inside them (and the history that references
+        # those classes) — the semester's other programs / year levels / sections stay.
         if override:
-            cur.execute("SELECT scheduleid FROM schedule WHERE semesterid = ANY(%s)", (all_sem_ids,))
-            _ov_removed = _purge_schedule_history(
-                cur, [r['scheduleid'] for r in cur.fetchall()], all_sem_ids)
+            _ov_ids = _scoped_schedule_ids(cur, all_sem_ids, _scope)
+            _ov_removed = _purge_schedule_history(cur, _ov_ids, None if _scope else all_sem_ids)
             if _ov_removed:
                 print(f"[SIS Override] Removed request / Local history: {_ov_removed}")
-            cur.execute("""
-                DELETE FROM schedule_sessions
-                WHERE versionid IN (
-                    SELECT sv.versionid FROM schedule_version sv
-                    JOIN schedule s ON sv.scheduleid = s.scheduleid
-                    WHERE s.semesterid = ANY(%s)
-                )
-            """, (all_sem_ids,))
-            cur.execute("""
-                DELETE FROM schedule_version
-                WHERE scheduleid IN (SELECT scheduleid FROM schedule WHERE semesterid = ANY(%s))
-            """, (all_sem_ids,))
-            cur.execute("DELETE FROM schedule WHERE semesterid = ANY(%s)", (all_sem_ids,))
-            print(f"[SIS Override] Cleared existing schedule for semesterids={all_sem_ids}")
+            if _ov_ids:
+                cur.execute("""
+                    DELETE FROM schedule_sessions
+                    WHERE versionid IN (SELECT versionid FROM schedule_version
+                                        WHERE scheduleid = ANY(%s))
+                """, (_ov_ids,))
+                cur.execute("DELETE FROM schedule_version WHERE scheduleid = ANY(%s)", (_ov_ids,))
+                cur.execute("DELETE FROM schedule WHERE scheduleid = ANY(%s)", (_ov_ids,))
+            print(f"[SIS Override] Cleared {len(_ov_ids)} existing schedule row(s) for "
+                  f"semesterids={all_sem_ids} scope={_scope}")
 
         saved_skip = 0; created_sec = 0
         skipped_details = []
@@ -17524,7 +17531,99 @@ def _parse_schedule_pdf(file_bytes, dedupe=True):
     return _sis_post_process(rows_out, dedupe=dedupe)
 
 
-def _validate_schedule_rows(raw_rows, cur, config=None, dedupe=True):
+def _import_prog_key(code):
+    """Program code ignoring case, spaces and dashes ('BSBA-FM' = 'BSBA FM' = 'bsbafm')."""
+    return re.sub(r'[-\s]', '', str(code or '').upper())
+
+
+def _parse_import_scope(raw):
+    """The Subject Offerings import's optional filters (Program / Year Level / Section),
+    as sent by the wizard: {'programs': [...], 'yls': [...], 'sections': ['PROG::name']}.
+    An empty list means "all" (like the Reports filters), so choosing only the Academic
+    Year and Semester imports — and an Override replaces — the whole file / semester.
+    Returns None when nothing narrows the import."""
+    raw = raw if isinstance(raw, dict) else {}
+    progs = {_import_prog_key(p) for p in (raw.get('programs') or []) if str(p or '').strip()}
+    yls = set()
+    for y in raw.get('yls') or []:
+        try:
+            y = int(y)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= y <= 5:
+            yls.add(y)
+    secs = set()
+    for s in raw.get('sections') or []:
+        prog, _sep, name = str(s or '').partition('::')
+        if name.strip():
+            secs.add((_import_prog_key(prog), _section_name_key(name)))
+    if not (progs or yls or secs):
+        return None
+    return {'programs': progs, 'yls': yls, 'sections': secs}
+
+
+def _in_import_scope(scope, prog, yl, *section_names):
+    """Does a row / class of program `prog`, year level `yl`, named by any of
+    `section_names`, fall inside the import's filters? Always True without filters."""
+    if not scope:
+        return True
+    pk = _import_prog_key(prog)
+    if scope['programs'] and pk not in scope['programs']:
+        return False
+    if scope['yls']:
+        try:
+            y = int(yl or 0)
+        except (TypeError, ValueError):
+            y = 0
+        if y not in scope['yls']:
+            return False
+    if scope['sections']:
+        return any((pk, _section_name_key(n)) in scope['sections'] for n in section_names if n)
+    return True
+
+
+def _scoped_schedule_ids(cur, sem_ids, scope):
+    """Official schedule rows of `sem_ids` inside the import's filters (all without)."""
+    cur.execute("""
+        SELECT s.scheduleid, pyl.programcode, pyl.yearlevel, sec.sectionname
+        FROM schedule s
+        LEFT JOIN sections sec ON sec.sectionid = s.sectionid
+        LEFT JOIN program_yearlevel pyl ON pyl.programyearlevelid = sec.programyearlevelid
+        WHERE s.semesterid = ANY(%s)
+    """, (list(sem_ids),))
+    keys = ('scheduleid', 'programcode', 'yearlevel', 'sectionname')
+    out = []
+    for r in cur.fetchall():
+        r = r if isinstance(r, dict) else dict(zip(keys, r))
+        if _in_import_scope(scope, r['programcode'], r['yearlevel'], r['sectionname']):
+            out.append(r['scheduleid'])
+    return out
+
+
+def _delete_historical_for_import(cur, sem_ids, scope):
+    """Clear the historical_data an import of `sem_ids` replaces: all of it without
+    filters, else only the rows inside the import's Program / Year Level / Section."""
+    if not scope:
+        cur.execute("DELETE FROM historical_data WHERE semesterid = ANY(%s)", (list(sem_ids),))
+        return
+    cur.execute("""
+        SELECT h.historyid, h."Program" AS program, h."Year Level" AS yearlevel,
+               h."Course" AS course_raw, sec.sectionname
+        FROM historical_data h
+        LEFT JOIN sections sec ON sec.sectionid = h.sectionid
+        WHERE h.semesterid = ANY(%s)
+    """, (list(sem_ids),))
+    keys = ('historyid', 'program', 'yearlevel', 'course_raw', 'sectionname')
+    ids = []
+    for r in cur.fetchall():
+        r = r if isinstance(r, dict) else dict(zip(keys, r))
+        if _in_import_scope(scope, r['program'], r['yearlevel'], r['sectionname'], r['course_raw']):
+            ids.append(r['historyid'])
+    if ids:
+        cur.execute("DELETE FROM historical_data WHERE historyid = ANY(%s)", (ids,))
+
+
+def _validate_schedule_rows(raw_rows, cur, config=None, dedupe=True, scope=None):
     """Run FK validation on parsed rows and return preview-ready list.
 
     config (dict, optional) — when provided, enables configured-import mode:
@@ -17745,6 +17844,12 @@ def _validate_schedule_rows(raw_rows, cur, config=None, dedupe=True):
             'section_count': section_count,
         })
 
+    # The import's Program / Year Level / Section filters — before the dedupe below, which
+    # ignores the section, so a row of a chosen section is never merged away into another's.
+    if scope:
+        out = [r for r in out if _in_import_scope(scope, r.get('program'), r.get('year_level'),
+                                                   r.get('course'), r.get('section_name'))]
+
     if not dedupe:
         return out
 
@@ -17788,25 +17893,57 @@ def schedule_import_check_existing():
         if not sem_ids:
             return jsonify({'exists': False, 'count': 0})
 
-        cur.execute(
-            "SELECT COUNT(*) FROM schedule WHERE semesterid = ANY(%s)",
-            (sem_ids,)
-        )
-        sched_count = cur.fetchone()[0]
+        # Only the classes inside the import's Program / Year Level / Section filters
+        # (every class of the semester without filters) — that is what an Override replaces.
+        scope = _parse_import_scope(data.get('scope'))
+        sched_ids = _scoped_schedule_ids(cur, sem_ids, scope)
+        sched_count = len(sched_ids)
 
         # What an Override would also delete (Local Scheduler + request history).
-        cur.execute("SELECT scheduleid FROM schedule WHERE semesterid = ANY(%s)", (sem_ids,))
-        history = _schedule_delete_blockers(cur, [r[0] for r in cur.fetchall()])
-        cur.execute("SELECT COUNT(*) FROM local_arrangement WHERE semesterid = ANY(%s)", (sem_ids,))
-        local_count = cur.fetchone()[0]
-        if local_count > history.get('local_arrangements', 0):
-            history['local_arrangements'] = local_count
+        history = _schedule_delete_blockers(cur, sched_ids)
+        if not scope:   # an unfiltered Override clears every Local arrangement of the semester
+            cur.execute("SELECT COUNT(*) FROM local_arrangement WHERE semesterid = ANY(%s)", (sem_ids,))
+            local_count = cur.fetchone()[0]
+            if local_count > history.get('local_arrangements', 0):
+                history['local_arrangements'] = local_count
 
-        return jsonify({'exists': sched_count > 0, 'count': sched_count,
+        return jsonify({'exists': sched_count > 0, 'count': sched_count, 'scoped': bool(scope),
                         'history': history,
                         'history_labels': {k: _SCHEDULE_REFERENCE_LABELS.get(k, k) for k in history}})
     except Exception as e:
         return jsonify({'exists': False, 'count': 0, 'error': _public_error(e)})
+    finally:
+        cur.close(); conn.close()
+
+
+@app.route('/academic/schedule/import/scope-options')
+def schedule_import_scope_options():
+    """Choices for the Subject Offerings import's filters: every active program, and —
+    once an Academic Year and Semester are chosen — that term's active sections
+    (sections-per-semester aware), each with its program and year level."""
+    if session.get('role') not in ('Academic Head', 'Admin'):
+        return jsonify({'error': 'Unauthorized'}), 403
+    ay_id    = (request.args.get('ay_id') or '').strip()
+    sem_type = (request.args.get('semester_type') or '').strip().upper()
+    conn = get_db_connection(); cur = conn.cursor(cursor_factory=RealDictCursor)
+    try:
+        cur.execute("""SELECT programcode, programname, COALESCE(numyearlevel, 4) AS numyearlevel
+                       FROM programs WHERE isactive = TRUE ORDER BY programcode""")
+        programs = [dict(r) for r in cur.fetchall()]
+        sections = []
+        if ay_id and sem_type in ('A', 'B', 'C'):
+            cur.execute(f"""
+                SELECT DISTINCT pyl.programcode, pyl.yearlevel, sec.sectionname
+                FROM sections sec
+                JOIN program_yearlevel pyl ON pyl.programyearlevelid = sec.programyearlevelid
+                WHERE pyl.academicyearid = %s AND sec.isactive = TRUE
+                  AND {_sec_term_sql('sec', '%s')}
+                ORDER BY pyl.programcode, pyl.yearlevel, sec.sectionname
+            """, (ay_id, sem_type))
+            sections = [dict(r) for r in cur.fetchall()]
+        return jsonify({'programs': programs, 'sections': sections})
+    except Exception as e:
+        return jsonify({'error': _public_error(e)}), 500
     finally:
         cur.close(); conn.close()
 
@@ -17961,7 +18098,15 @@ def schedule_unified_validate():
                 conn.rollback()
                 period = 'current'
 
-        preview_rows = _validate_schedule_rows(raw_rows, cur, config=config, dedupe=(period != 'historical'))
+        scope = _parse_import_scope(data.get('scope'))
+        preview_rows = _validate_schedule_rows(raw_rows, cur, config=config,
+                                               dedupe=(period != 'historical'), scope=scope)
+        if scope and not preview_rows:
+            return jsonify({'error': "None of the file's rows match the chosen Program / "
+                                     "Year Level / Section filters."}), 400
+        # Only the filtered rows' Courses / Instructors need resolving below.
+        _scope_courses = {(r.get('course') or '').strip() for r in preview_rows} if scope else None
+        _scope_insts   = {(r.get('instructor') or '').strip() for r in preview_rows} if scope else None
 
         hist_sections       = []
         hist_faculty        = []
@@ -17989,6 +18134,8 @@ def schedule_unified_validate():
             course = (row.get('course') or '').strip()
             if not course or course in seen_courses:
                 continue
+            if _scope_courses is not None and course not in _scope_courses:
+                continue
             seen_courses[course] = True
             _row_prog = (row.get('program') or '').strip()
             _row_yl   = row.get('year_level') or 0
@@ -17999,6 +18146,7 @@ def schedule_unified_validate():
         instructor_names = sorted({
             (row.get('instructor') or '').strip() for row in raw_rows
             if (row.get('instructor') or '').strip() and (row.get('instructor') or '').strip().upper() not in _TBA_NAMES
+            and (_scope_insts is None or (row.get('instructor') or '').strip() in _scope_insts)
         })
         faculty_map = resolve_faculty_names(cur, instructor_names) if instructor_names else {}
         hist_faculty = [{'instructor': n, **faculty_map[n]} for n in instructor_names]

@@ -45,6 +45,27 @@
     .si-field label { font-size:.73rem; font-weight:700; color:#555; text-transform:uppercase; }
     .si-field select { padding:9px 11px; border:1px solid #ddd; border-radius:7px; font-size:.86rem; background:#fafafa; }
     .si-field select:focus { outline:none; border-color:#800000; box-shadow:0 0 0 2px rgba(128,0,0,.1); }
+    /* Screen 2 filters — same look as the Reports / Export filter boxes */
+    .si-flt-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:8px; }
+    .si-flt-box { border:1px solid #e8e8e8; border-radius:9px; padding:14px 16px; background:#fafafa; min-width:0; }
+    .si-flt-box h4 { font-size:.72rem; font-weight:800; color:#800000; text-transform:uppercase; letter-spacing:.4px; margin:0 0 10px; display:flex; align-items:center; gap:6px; }
+    .si-flt-req { font-size:.62rem; font-weight:700; color:#999; text-transform:none; letter-spacing:0; }
+    .si-flt-select { width:100%; padding:9px 12px; border:1.5px solid #e3e3e3; border-radius:8px; font-size:.82rem; background:#fff; color:#333; }
+    .si-flt-select:focus { outline:none; border-color:#800000; }
+    .si-flt-div { border:none; border-top:1px solid #e8e8e8; margin:12px 0; }
+    .si-flt-cbs { display:flex; flex-wrap:wrap; gap:8px 14px; }
+    .si-flt-item { display:flex; align-items:center; gap:6px; font-size:.8rem; color:#444; cursor:pointer; white-space:nowrap; font-weight:600; }
+    .si-flt-item input { accent-color:#800000; width:14px; height:14px; margin:0; cursor:pointer; }
+    .si-flt-search { width:100%; padding:6px 10px; border:1px solid #ddd; border-radius:6px; font-size:.82rem; margin-bottom:7px; background:#fff; outline:none; box-sizing:border-box; }
+    .si-flt-search:focus { border-color:#800000; }
+    .si-flt-list { max-height:130px; overflow-y:auto; border:1px solid #e8e8e8; border-radius:6px; background:#fff; }
+    .si-flt-list:empty { display:none; }
+    .si-flt-list .si-flt-item { padding:5px 10px; border-bottom:1px solid #f5f0f0; white-space:normal; line-height:1.3; }
+    .si-flt-list .si-flt-item:last-child { border-bottom:none; }
+    .si-flt-list .si-flt-item:hover { background:#fff8f8; }
+    .si-flt-note { font-size:.74rem; color:#888; padding:6px 2px 0; }
+    .si-flt-hint { font-size:.74rem; color:#555; background:#eef4ff; border:1px solid #c5d8f5; border-radius:8px; padding:8px 12px; margin-bottom:16px; line-height:1.55; }
+    @media (max-width:700px) { .si-flt-grid { grid-template-columns:1fr; } }
     /* Drop zone */
     .si-drop-zone { border:2px dashed #d0b8b8; border-radius:10px; padding:32px 24px; text-align:center; background:#fdf8f8; cursor:pointer; transition:border-color .18s,background .18s; margin-bottom:14px; position:relative; }
     .si-drop-zone:hover,.si-drop-zone.drag-over { border-color:#600000; background:#fff0f0; }
@@ -211,6 +232,20 @@
     .si-period-current    { background:#eafaf1; color:#1a7a40; border:1px solid #a9dfba; }
     .si-period-future     { background:#eef4ff; color:#1a3a7a; border:1px solid #c5d8f5; }
 
+    /* ── One-line checks summary (Preview & Confirm): arrow opens the detail panels ── */
+    .si-checks { margin:0 20px 2px; }
+    .si-checks > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:5px 10px; border:1px solid #eee; border-radius:8px; background:#fcfcfc; font-size:.78rem; user-select:none; }
+    .si-checks > summary::-webkit-details-marker { display:none; }
+    .si-checks > summary:hover { border-color:#d8c8c8; background:#fff8f8; }
+    .si-checks-chev { color:#800000; font-size:.72rem; transition:transform .15s; }
+    .si-checks[open] .si-checks-chev { transform:rotate(90deg); }
+    .si-checks .si-period-badge { margin:0; padding:2px 10px; font-size:.72rem; }
+    .si-checks-sum { display:flex; gap:10px; flex-wrap:wrap; font-weight:700; flex:1; }
+    .si-checks-more { font-size:.7rem; color:#999; font-weight:600; }
+    .si-checks[open] .si-checks-more { display:none; }
+    .si-checks-body { padding-top:6px; }
+    .si-checks-body .si-res-details, .si-checks-body .si-hist-warn-banner { margin-left:0; margin-right:0; }
+
     /* ── Compact historical unresolved-references banner ── */
     .si-hist-warn-banner { margin:0 20px 8px; padding:8px 14px; border-radius:8px; font-size:.76rem; line-height:1.55; }
     .si-hist-warn-banner.warn { background:#fff3e0; color:#8a4b00; border:1px solid #ffcc80; }
@@ -318,27 +353,60 @@
     <!-- Screen 2: Configure & Upload -->
     <div id="siScr2" class="si-body" style="display:none;">
 
-      <!-- AY + Semester selectors -->
-      <div class="si-sec-lbl" style="margin-bottom:10px;">Importing To</div>
-      <div class="si-row" style="margin-bottom:16px;">
-        <div class="si-field" style="max-width:220px;">
-          <label>Academic Year</label>
-          <select id="siImportAy" class="si-cfg-sel" onchange="siOnAyChange()">
+      <!-- Filters (like the Reports / Export filters). Academic Year + Semester are the
+           term being imported; Program / Year Level / Section are optional: left on Select
+           All the whole file is imported, narrowed only those rows are imported — and an
+           Override replaces only those classes. -->
+      <div class="si-sec-lbl" style="margin-bottom:10px;">Filters</div>
+      <div class="si-flt-grid">
+
+        <div class="si-flt-box">
+          <h4><i class="fas fa-calendar-alt"></i> Academic Year <span class="si-flt-req">required</span></h4>
+          <select id="siImportAy" class="si-flt-select" onchange="siOnAyChange()">
             <option value="">— Select Academic Year —</option>
             {% for ay in acad_years %}
-            <option value="{{ ay.academicyearid }}">{{ ay.yearstart }}-{{ ay.yearend }}</option>
+            <option value="{{ ay.academicyearid }}">AY {{ ay.yearstart }}-{{ ay.yearend }}</option>
             {% endfor %}
           </select>
+          <hr class="si-flt-div">
+          <h4><i class="fas fa-book-open"></i> Semester <span class="si-flt-req">required</span></h4>
+          <div class="si-flt-cbs" id="siSemList">
+            <label class="si-flt-item"><input type="radio" name="siImportSem" class="si-sem-rb" value="A" onchange="siOnAyChange()"> 1st Semester</label>
+            <label class="si-flt-item"><input type="radio" name="siImportSem" class="si-sem-rb" value="B" onchange="siOnAyChange()"> 2nd Semester</label>
+            <label class="si-flt-item"><input type="radio" name="siImportSem" class="si-sem-rb" value="C" onchange="siOnAyChange()"> Summer</label>
+          </div>
+          <hr class="si-flt-div">
+          <div id="siYlWrap">
+            <h4><i class="fas fa-layer-group"></i> Year Level</h4>
+            <div class="si-flt-cbs" id="siYlList" data-select-all data-select-all-any>
+              <label class="si-flt-item"><input type="checkbox" class="si-scope-yl" value="1" onchange="siScopeChanged()"> 1st Year</label>
+              <label class="si-flt-item"><input type="checkbox" class="si-scope-yl" value="2" onchange="siScopeChanged()"> 2nd Year</label>
+              <label class="si-flt-item"><input type="checkbox" class="si-scope-yl" value="3" onchange="siScopeChanged()"> 3rd Year</label>
+              <label class="si-flt-item"><input type="checkbox" class="si-scope-yl" value="4" onchange="siScopeChanged()"> 4th Year</label>
+              <label class="si-flt-item"><input type="checkbox" class="si-scope-yl" value="5" onchange="siScopeChanged()"> 5th Year</label>
+            </div>
+          </div>
         </div>
-        <div class="si-field" style="max-width:200px;">
-          <label>Semester</label>
-          <select id="siImportSem" class="si-cfg-sel" onchange="siOnAyChange()">
-            <option value="">— Select Semester —</option>
-            <option value="A">1st Semester</option>
-            <option value="B">2nd Semester</option>
-            <option value="C">Summer</option>
-          </select>
+
+        <div class="si-flt-box">
+          <div id="siProgWrap">
+            <h4><i class="fas fa-graduation-cap"></i> Program</h4>
+            <input type="text" class="si-flt-search" placeholder="Search program…" oninput="siScopeSearch('siProgList', this.value)">
+            <div class="si-flt-list" id="siProgList" data-select-all data-select-all-any></div>
+          </div>
+          <div id="siSecWrap" style="margin-top:12px;">
+            <h4><i class="fas fa-users"></i> Section</h4>
+            <input type="text" class="si-flt-search" placeholder="Search section…" oninput="siScopeSearch('siSecList', this.value)">
+            <div class="si-flt-list" id="siSecList" data-select-all data-select-all-any></div>
+            <div class="si-flt-note" id="siSecNote">Choose an Academic Year and Semester to list its sections.</div>
+          </div>
         </div>
+
+      </div>
+      <div class="si-flt-hint">
+        <i class="fas fa-info-circle"></i>
+        Only <strong>Academic Year</strong> and <strong>Semester</strong> are required. Leave Program, Year Level and
+        Section on <strong>Select All</strong> to import the whole file, or narrow them to import — and replace — only those classes.
       </div>
 
       <div class="si-sec-lbl">Upload File</div>
@@ -445,15 +513,26 @@
 
       <!-- ── Fixed top: detected type + resolution summary (collapsed by default) ── -->
       <div class="si-scr3-top">
-        <!-- Detected schedule period — read-only, never a manual picker -->
-        <div id="siPeriodBadge" class="si-period-badge" style="display:none;"></div>
-
-        <!-- Compact historical unresolved-references banner (period=historical only) -->
-        <div id="siHistWarnBanner" class="si-hist-warn-banner" style="display:none;"></div>
-
-        <!-- Collapsible Section/Faculty resolution summaries -->
-        <div id="siResPanels"></div>
-        <div id="siIssuePanel"></div>
+        <!-- ONE small line: detected schedule type + the overall result of the checks
+             (all matched / what still needs attention). Its arrow opens the Sections,
+             Faculty and Schedule check panels; it opens by itself when something needs
+             a decision. -->
+        <details id="siChecks" class="si-checks">
+          <summary>
+            <i class="fas fa-chevron-right si-checks-chev"></i>
+            <!-- Detected schedule period — read-only, never a manual picker -->
+            <span id="siPeriodBadge" class="si-period-badge" style="display:none;"></span>
+            <span id="siChecksSummary" class="si-checks-sum"></span>
+            <span class="si-checks-more">Details</span>
+          </summary>
+          <div class="si-checks-body">
+            <!-- Compact historical unresolved-references banner (period=historical only) -->
+            <div id="siHistWarnBanner" class="si-hist-warn-banner" style="display:none;"></div>
+            <!-- Collapsible Section/Faculty resolution summaries -->
+            <div id="siResPanels"></div>
+            <div id="siIssuePanel"></div>
+          </div>
+        </details>
       </div>
 
       <!-- ── Filter bar belongs to the Schedule Preview below, not the resolution panels ── -->
@@ -658,22 +737,150 @@
         siReset();
         // Default to empty — user must explicitly select AY and Semester
         const modalAy  = document.getElementById('siImportAy');
-        const modalSem = document.getElementById('siImportSem');
         if (modalAy)  modalAy.value  = '';
-        if (modalSem) modalSem.value = '';
+        document.querySelectorAll('.si-sem-rb').forEach(rb => { rb.checked = false; });
         _importAyId    = '';
         _importSemType = '';
+        _scopeInit();
         document.getElementById('siModal').style.display = 'flex';
     };
     window.siClose = () => { document.getElementById('siModal').style.display = 'none'; document.getElementById('siLoadOverlay').style.display = 'none'; clearInterval(_loadTmr); };
 
+    function _semVal() {
+        const rb = document.querySelector('.si-sem-rb:checked');
+        return rb ? rb.value : '';
+    }
+
     /* ── AY/Semester change in modal ── */
     window.siOnAyChange = () => {
         const modalAy  = document.getElementById('siImportAy');
-        const modalSem = document.getElementById('siImportSem');
-        _importAyId    = modalAy  ? modalAy.value  : '';
-        _importSemType = modalSem ? modalSem.value : '';
+        const ay  = modalAy ? modalAy.value : '';
+        const sem = _semVal();
+        const changed = ay !== _importAyId || sem !== _importSemType;
+        _importAyId    = ay;
+        _importSemType = sem;
+        if (changed) _scopeLoadSections();
     };
+
+    /* ── Filters: Program / Year Level / Section (optional) ──
+       Every box starts ticked (Select All = no filter, like Reports), so choosing only the
+       Academic Year and Semester imports the whole file. The Section list is the chosen
+       term's sections, narrowed to the ticked Programs and Year Levels. */
+    let _scopePrograms = null, _scopeSections = [], _scopeSecReq = 0;
+    const _escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const _progKey = s => String(s || '').toUpperCase().replace(/[-\s]/g, '');
+
+    async function _scopeInit() {
+        const ylList = document.getElementById('siYlList');
+        if (window.SelectAll) {
+            SelectAll.initAll(document.getElementById('siScr2'));
+            SelectAll.reset(document.getElementById('siYlWrap'));
+        } else if (ylList) {
+            ylList.querySelectorAll('input').forEach(cb => { cb.checked = true; });
+        }
+        document.querySelectorAll('#siScr2 .si-flt-search').forEach(i => { i.value = ''; });
+        _scopeSections = [];
+        _scopeRenderSections();
+        if (_scopePrograms === null) {
+            try {
+                const r = await fetch('/academic/schedule/import/scope-options');
+                const d = await r.json();
+                _scopePrograms = d.programs || [];
+            } catch (e) { _scopePrograms = []; }
+        }
+        const list = document.getElementById('siProgList');
+        list.innerHTML = _scopePrograms.map(p =>
+            `<label class="si-flt-item" data-label="${_escH(p.programcode)}"><input type="checkbox" class="si-scope-prog" value="${_escH(p.programcode)}" checked onchange="siScopeChanged()"> ${_escH(p.programcode)} &mdash; ${_escH(p.programname)}</label>`
+        ).join('');
+        if (window.SelectAll) { SelectAll.initAll(document.getElementById('siProgWrap')); SelectAll.refreshAll(); }
+    }
+
+    async function _scopeLoadSections() {
+        const req = ++_scopeSecReq;
+        _scopeSections = [];
+        if (_importAyId && _importSemType) {
+            try {
+                const r = await fetch('/academic/schedule/import/scope-options?ay_id=' + encodeURIComponent(_importAyId) +
+                                      '&semester_type=' + encodeURIComponent(_importSemType));
+                const d = await r.json();
+                if (req !== _scopeSecReq) return;          // a newer AY / Semester pick won
+                _scopeSections = d.sections || [];
+            } catch (e) { _scopeSections = []; }
+        }
+        _scopeRenderSections(true);
+    }
+
+    // Rebuild the Section list for the ticked Programs / Year Levels. A section the user
+    // unticked stays unticked (unless the term changed — then everything starts ticked).
+    function _scopeRenderSections(freshTerm) {
+        const list = document.getElementById('siSecList');
+        const note = document.getElementById('siSecNote');
+        const prevOff = new Set(freshTerm ? [] :
+            [...list.querySelectorAll('.si-scope-sec')].filter(cb => !cb.checked).map(cb => cb.value));
+        // Only sections of a TICKED program in a TICKED year level (nothing ticked = none).
+        const ticked = sel => [...document.querySelectorAll(sel + ':checked')].map(cb => cb.value);
+        const progSet = new Set(ticked('.si-scope-prog').map(_progKey));
+        const ylSet   = new Set(ticked('.si-scope-yl').map(String));
+        const shown = _scopeSections.filter(s =>
+            progSet.has(_progKey(s.programcode)) && ylSet.has(String(s.yearlevel)));
+        // The section's own name, exactly as saved in the database.
+        list.innerHTML = shown.map(s => {
+            const v = `${s.programcode}::${s.sectionname}`;
+            return `<label class="si-flt-item" data-label="${_escH(s.sectionname)}"><input type="checkbox" class="si-scope-sec" value="${_escH(v)}"${prevOff.has(v) ? '' : ' checked'} onchange="siScopeChanged(true)"> ${_escH(s.sectionname)}</label>`;
+        }).join('');
+        const search = document.querySelector('#siSecWrap .si-flt-search');
+        if (search && search.value) siScopeSearch('siSecList', search.value);
+        if (!_importAyId || !_importSemType) {
+            note.textContent = 'Choose an Academic Year and Semester to list its sections.';
+        } else if (!_scopeSections.length) {
+            note.textContent = 'This term has no sections yet — every section in the file will be imported (new ones are created).';
+        } else if (!shown.length) {
+            note.textContent = 'No sections for the chosen Programs / Year Levels in this term.';
+        } else {
+            note.textContent = '';
+        }
+        note.style.display = note.textContent ? 'block' : 'none';
+        if (window.SelectAll) { SelectAll.initAll(document.getElementById('siSecWrap')); SelectAll.refreshAll(); }
+    }
+
+    // Ticked values of a filter list; [] = no filter (every box ticked, or an empty list).
+    function _scopeChecked(sel) {
+        const all = [...document.querySelectorAll(sel)];
+        const on  = all.filter(cb => cb.checked);
+        return on.length === all.length ? [] : on.map(cb => cb.value);
+    }
+
+    window.siScopeChanged = (fromSection) => {
+        if (!fromSection) _scopeRenderSections(false);
+    };
+
+    window.siScopeSearch = (listId, q) => {
+        const n = String(q || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        document.querySelectorAll(`#${listId} > .si-flt-item`).forEach(it => {
+            const t = it.textContent.toLowerCase().replace(/[^a-z0-9]/g, '');
+            it.style.display = !n || t.includes(n) ? '' : 'none';
+        });
+        if (window.SelectAll) SelectAll.refreshAll();
+    };
+
+    // The filters sent with the import ({} = the whole file), or null with a message when a
+    // filter has nothing ticked at all.
+    function _scopeForImport() {
+        const groups = [['.si-scope-prog', 'Program'], ['.si-scope-yl', 'Year Level'], ['.si-scope-sec', 'Section']];
+        for (const [sel, name] of groups) {
+            const all = document.querySelectorAll(sel);
+            if (all.length && !document.querySelector(sel + ':checked')) {
+                _toast(`Choose at least one ${name}, or tick Select All to import every ${name.toLowerCase()}.`, '#c62828');
+                return null;
+            }
+        }
+        return {
+            programs: _scopeChecked('.si-scope-prog'),
+            yls:      _scopeChecked('.si-scope-yl').map(Number),
+            sections: _scopeChecked('.si-scope-sec'),
+        };
+    }
+    let _importScope = {};
 
     /* ── Format selection ── */
     window.siPickFmt = (fmt) => {
@@ -731,18 +938,20 @@
         const file = document.getElementById('siFileInput').files[0];
         if (!file) { _toast('Please select a file to upload.', '#c62828'); return; }
         const modalAy  = document.getElementById('siImportAy');
-        const modalSem = document.getElementById('siImportSem');
         _importAyId    = modalAy  ? modalAy.value  : '';
-        _importSemType = modalSem ? modalSem.value : '';
+        _importSemType = _semVal();
         if (!_importAyId || !_importSemType) {
             _toast('Please select an Academic Year and Semester before analyzing.', '#c62828');
             return;
         }
+        const scope = _scopeForImport();
+        if (!scope) return;
+        _importScope = scope;
         try {
             const resp = await fetch('/academic/schedule/import/check-existing', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ ay_id: _importAyId, semester_type: _importSemType })
+                body: JSON.stringify({ ay_id: _importAyId, semester_type: _importSemType, scope: _importScope })
             });
             const chk = await resp.json();
             if (chk.exists) {
@@ -758,10 +967,14 @@
                     'fa-exclamation-triangle', '#e65100',
                     'Existing Schedule / Subject Offering Found',
                     `<strong>${chk.count} existing record(s)</strong> already exist for ` +
-                    `<strong>${semLabel} &mdash; A.Y. ${ayTxt}</strong>. ` +
+                    `<strong>${semLabel} &mdash; A.Y. ${ayTxt}</strong>` +
+                    (chk.scoped ? ` in the chosen Programs / Year Levels / Sections` : '') + `. ` +
                     `Overriding replaces them with the imported schedule.` +
+                    (chk.scoped ? ` Classes outside the filters are kept.` : '') +
                     `<div style="background:#fff3e0;border-left:4px solid #e65100;padding:8px 12px;border-radius:6px;color:#8a2c00;margin-top:10px;">` +
-                    `<strong><i class="fas fa-trash-alt"></i> All Local schedules of this period will also be permanently deleted</strong>` +
+                    (chk.scoped
+                        ? `<strong><i class="fas fa-trash-alt"></i> Local schedules of these classes will also be permanently deleted</strong>`
+                        : `<strong><i class="fas fa-trash-alt"></i> All Local schedules of this period will also be permanently deleted</strong>`) +
                     ` (Local Scheduler arrangements, Make-up and Schedule Adjustment requests). This cannot be undone.` +
                     (histItems ? `<ul style="margin:4px 0 0 18px;padding:0;">${histItems}</ul>` : '') +
                     `</div>`,
@@ -896,7 +1109,8 @@
                 body: JSON.stringify({
                     raw_rows, format: _analyzeResult.format,
                     ay_id, sem_type, prog_map,
-                    default_prog: '', default_yls: []
+                    default_prog: '', default_yls: [],
+                    scope: _importScope
                 })
             });
             const data = await resp.json();
@@ -937,6 +1151,7 @@
                 method:'POST', headers:{'Content-Type':'application/json'},
                 body: JSON.stringify({
                     ay_id:_preview.ay_id, semester_type:_preview.semester_type, rows, override: _importOverride,
+                    scope: _importScope,
                     faculty_resolutions: facultyResolutions,
                     section_resolutions: sectionResolutions,
                 })
@@ -1162,6 +1377,7 @@
         if (secEl) secEl.innerHTML = secCountsHtml(c.secMatched, c.secNew, c.secUnresolved);
         const facEl = document.getElementById('siFacCounts');
         if (facEl) facEl.innerHTML = facCountsHtml(c.facMatched, c.facUnresolved);
+        _renderChecksSummary();
         _refreshRowHighlights();
     }
 
@@ -1431,6 +1647,29 @@
             </div></details>`;
     }
 
+    /* The checks' one-line result: "All matched" or just what needs attention. Returns
+       true when something needs a decision / has a conflict. */
+    function _renderChecksSummary() {
+        const el = document.getElementById('siChecksSummary');
+        if (!el || !_preview) return false;
+        const c = _computeResCounts(_preview);
+        const iss = _preview.schedule_issues || null;
+        const conflicts = iss ? ['room', 'faculty', 'section', 'overload']
+            .reduce((n, k) => n + (iss[k] || []).length, 0) : 0;
+        const combined = iss ? (iss.combined || []).length : 0;
+        const bad = [], info = [];
+        const sevCls = _preview.period === 'historical' ? 'si-res-warn' : 'si-res-err';
+        if (c.secUnresolved) bad.push(`<span class="${sevCls}"><i class="fas fa-circle-exclamation"></i> ${c.secUnresolved} section${c.secUnresolved === 1 ? '' : 's'} unresolved</span>`);
+        if (c.facUnresolved) bad.push(`<span class="${sevCls}"><i class="fas fa-circle-exclamation"></i> ${c.facUnresolved} faculty unresolved</span>`);
+        if (conflicts)       bad.push(`<span class="si-res-err"><i class="fas fa-triangle-exclamation"></i> ${conflicts} schedule conflict${conflicts === 1 ? '' : 's'}</span>`);
+        if (c.secNew)        info.push(`<span class="si-res-new"><i class="fas fa-plus-circle"></i> ${c.secNew} new section${c.secNew === 1 ? '' : 's'}</span>`);
+        if (combined)        info.push(`<span class="si-res-new">${combined} combined class${combined === 1 ? '' : 'es'}</span>`);
+        el.innerHTML = bad.length
+            ? bad.concat(info).join('')
+            : `<span class="si-res-ok"><i class="fas fa-check-circle"></i> All matched</span>` + info.join('');
+        return bad.length > 0;
+    }
+
     function _renderPreview(data) {
         _histFacState = {};
         _histSecState = {};
@@ -1438,6 +1677,10 @@
         _renderHistBanner(data);
         _renderResPanels(data);
         _renderIssuePanel(data.schedule_issues);
+        // Closed (one small line) unless something needs the user's attention.
+        const _needs = _renderChecksSummary();
+        const _chk = document.getElementById('siChecks');
+        if (_chk) _chk.open = _needs;
         const s = data.stats;
         document.getElementById('siNProg').textContent = s.programs||0;
         document.getElementById('siNSubj').textContent = s.subjects||0;
